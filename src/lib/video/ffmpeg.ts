@@ -262,6 +262,32 @@ export async function extractFrameSamples(
   }
 }
 
+/** Poster + duration in ONE download (probes the local temp file). */
+export async function posterAndDuration(
+  url: string,
+): Promise<{ poster: Buffer; duration?: number }> {
+  const ws = await workspace();
+  try {
+    const clip = await downloadToTemp(url, ws.dir, "clip.mp4");
+    const probe = await probeJson(clip);
+    const duration = Number(
+      ((probe.format ?? {}) as { duration?: string }).duration ?? 0,
+    );
+    const poster = join(ws.dir, "poster.png");
+    await ff([
+      "-y", "-loglevel", "error",
+      "-ss", "0.1", "-i", clip,
+      "-vframes", "1", "-vf", "scale=640:-2", poster,
+    ]);
+    return {
+      poster: await readFile(poster),
+      duration: Number.isFinite(duration) && duration > 0 ? duration : undefined,
+    };
+  } finally {
+    await ws.cleanup();
+  }
+}
+
 /** Persist a rendered MP4 as a downloadable artifact; returns its id. */
 export async function saveRender(buffer: Buffer): Promise<string> {
   const { randomUUID } = await import("node:crypto");

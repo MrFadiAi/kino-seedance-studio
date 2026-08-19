@@ -4,6 +4,38 @@ import { nanoid } from "nanoid";
 import { settingsHeaders, useStudio } from "@/lib/store";
 import type { VideoJob } from "@/lib/types";
 
+/**
+ * Signed Atlas CDN URLs expire (~24-48h). Before using a stored take URL for
+ * downloads/edits, re-poll its prediction for a fresh one; updates the job.
+ */
+export async function freshJobUrl(job: VideoJob): Promise<string | undefined> {
+  if (job.videoUrl && !isLikelyExpired(job)) return job.videoUrl;
+  if (job.provider !== "atlas" || !job.requestId) return job.videoUrl;
+  try {
+    const res = await fetch(
+      `/api/atlas/status?requestId=${encodeURIComponent(job.requestId)}`,
+      { headers: settingsHeaders(useStudio.getState().settings) },
+    );
+    if (!res.ok) return job.videoUrl;
+    const data = (await res.json()) as { videoUrl?: string };
+    if (data.videoUrl) {
+      useStudio.getState().updateJob(job.id, {
+        videoUrl: data.videoUrl,
+        posterFailed: false,
+      });
+      return data.videoUrl;
+    }
+  } catch {
+    // fall through to stored URL
+  }
+  return job.videoUrl;
+}
+
+/** CDN-signed URLs are considered stale after 12h; fresh ones are used as-is. */
+function isLikelyExpired(job: VideoJob): boolean {
+  return Date.now() - (job.completedAt ?? job.createdAt) > 12 * 3600 * 1000;
+}
+
 /** Re-submit a job (fresh id, same prompt + params). Returns the new job id. */
 export async function retryJob(job: VideoJob): Promise<string> {
   return submitLike(job, {});

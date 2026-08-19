@@ -273,9 +273,14 @@ export function ChatPanel() {
       };
       // Batch window: siblings from a multi-shot render land within seconds.
       window.setTimeout(flush, 2500);
-      // Safety net: flush held batches whenever the chat frees up.
+      // Safety net: flush held batches whenever the chat frees up; stop once empty.
       const retry = window.setInterval(() => {
-        if (autoQARef.current.length && chatRef.current.status === "ready") flush();
+        if (autoQARef.current.length && chatRef.current.status === "ready") {
+          flush();
+          if (!autoQARef.current.length) window.clearInterval(retry);
+        } else if (!autoQARef.current.length) {
+          window.clearInterval(retry);
+        }
       }, 5000);
       window.setTimeout(() => window.clearInterval(retry), 120_000);
     });

@@ -14,6 +14,7 @@ import {
   Type,
 } from "lucide-react";
 import { activeWorkspaceSelector, useStudio } from "@/lib/store";
+import { freshJobUrl } from "@/lib/jobs";
 import { cn, timecode } from "@/lib/utils";
 import { EditTimeline } from "@/components/studio/EditTimeline";
 import type { VideoJob } from "@/lib/types";
@@ -237,10 +238,10 @@ export function EditorTab() {
     }
   }
 
-  // Add from bin: probe the source duration, then place on the timeline.
+  // Add from bin: refresh a possibly-expired URL, probe duration, place.
   async function addFromBin(job: VideoJob) {
     if (!workspace || !job.videoUrl) return;
-    const url = job.videoUrl;
+    const url = (await freshJobUrl(job)) ?? job.videoUrl;
     const duration = await new Promise<number>((resolve) => {
       const probe = document.createElement("video");
       probe.preload = "metadata";
@@ -318,11 +319,20 @@ export function EditorTab() {
     setRendering(true);
     setNotice(null);
     try {
+      // Refresh possibly-expired take URLs before rendering.
+      const jobList = workspace.jobs;
+      const refreshedClips = await Promise.all(
+        clips.map(async (c) => {
+          const job = jobList.find((j) => j.videoUrl === c.videoUrl);
+          const fresh = job ? await freshJobUrl(job) : undefined;
+          return { ...c, videoUrl: fresh ?? c.videoUrl };
+        }),
+      );
       const res = await fetch("/api/video/edit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          clips: clips.map((c) => ({ videoUrl: c.videoUrl, start: c.start, end: c.end })),
+          clips: refreshedClips.map((c) => ({ videoUrl: c.videoUrl, start: c.start, end: c.end })),
           transition,
           transitionDuration,
           audioUrl: audioAsset?.url,

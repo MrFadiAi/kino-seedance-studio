@@ -105,13 +105,8 @@ interface StudioState {
   activeSkillId: string | null;
   /** Top-level view: the studio or the CapCut-style editor tab. */
   activeTab: "studio" | "editor";
-  /** Completed job ids waiting for the auto-QA chat nudge (transient). */
-  autoQAPending: string[];
-
   setActiveSkill: (id: string | null) => void;
   setActiveTab: (tab: "studio" | "editor") => void;
-  pushAutoQA: (jobId: string) => void;
-  clearAutoQA: (jobIds: string[]) => void;
 
   // ── Edit project ──
   addEditClip: (workspaceId: string, clip: Omit<EditClip, "id">) => void;
@@ -177,25 +172,12 @@ export const useStudio = create<StudioState>()(
       composerAssetIds: null,
       activeSkillId: null,
       activeTab: "studio",
-      autoQAPending: [],
       settings: DEFAULT_SETTINGS,
 
       setComposerDraft: (draft) => set({ composerDraft: draft }),
       setComposerAssets: (ids) => set({ composerAssetIds: ids }),
       setActiveSkill: (id) => set({ activeSkillId: id }),
       setActiveTab: (tab) => set({ activeTab: tab }),
-
-      pushAutoQA: (jobId) =>
-        set((s) =>
-          s.autoQAPending.includes(jobId)
-            ? s
-            : { autoQAPending: [...s.autoQAPending, jobId] },
-        ),
-
-      clearAutoQA: (jobIds) =>
-        set((s) => ({
-          autoQAPending: s.autoQAPending.filter((id) => !jobIds.includes(id)),
-        })),
 
       addEditClip: (workspaceId, clip) =>
         set((s) => ({

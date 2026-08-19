@@ -25,6 +25,7 @@ import {
   atlasGenerateVideo,
   atlasGetPrediction,
   atlasModelsPriced,
+  atlasVideoModels,
   atlasGenerateAudio,
   atlasBalance,
   AtlasError,
@@ -126,12 +127,21 @@ export async function POST(req: Request) {
     );
   }
 
-  // Atlas Cloud (optional): resolve key + live priced model catalog for the prompt.
+  // Atlas Cloud (optional): resolve key + priced catalog for the prompt.
+  // The priced fetch (28 model-info MCP calls) can take ~15s cold — race it
+  // against a short timer and fall back to the fast unpriced catalog so the
+  // first message after a cache expiry never stalls the chat.
   const atlas = atlasKey(req);
   let atlasModels: AtlasModelInfo[] | undefined;
   if (atlas) {
     try {
-      atlasModels = await atlasModelsPriced(atlas);
+      atlasModels = await Promise.race([
+        atlasModelsPriced(atlas),
+        new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 4000)),
+      ]);
+      if (!atlasModels) {
+        atlasModels = await atlasVideoModels(atlas).catch(() => undefined);
+      }
     } catch (err) {
       console.warn("[chat] atlas catalog unavailable:", err instanceof Error ? err.message : err);
     }

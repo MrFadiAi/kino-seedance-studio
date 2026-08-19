@@ -20,7 +20,7 @@ import {
   BookmarkPlus,
 } from "lucide-react";
 import { activeWorkspaceSelector, useStudio } from "@/lib/store";
-import { finishJob, retryJob } from "@/lib/jobs";
+import { finishJob, retryJob, freshJobUrl } from "@/lib/jobs";
 import { cn, timecode } from "@/lib/utils";
 
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
@@ -521,14 +521,18 @@ export function EditorDock() {
               onClick={() => {
                 if (!job.videoUrl) return;
                 setBusyAction("download");
-                void fetch("/api/video/download", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    videoUrl: job.videoUrl,
-                    title: `take-${job.id.slice(0, 8)}`,
-                  }),
-                })
+                void freshJobUrl(job)
+                  .then((url) => url ?? job.videoUrl)
+                  .then((url) =>
+                    fetch("/api/video/download", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        videoUrl: url,
+                        title: `take-${job.id.slice(0, 8)}`,
+                      }),
+                    }),
+                  )
                   .then(async (r) => {
                     if (!r.ok) {
                       const d = (await r.json().catch(() => ({}))) as { error?: string };

@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { extractPoster, probeDuration, VideoError } from "@/lib/video/ffmpeg";
+import { posterAndDuration, VideoError } from "@/lib/video/ffmpeg";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const bodySchema = z.object({ videoUrl: z.httpUrl() });
 
-/** Poster (first frame) + real duration for a take. */
+/** Poster (first frame) + real duration for a take — one download. */
 export async function POST(req: Request) {
   let json: unknown;
   try {
@@ -19,12 +19,9 @@ export async function POST(req: Request) {
     return Response.json({ error: "videoUrl required." }, { status: 400 });
   }
   try {
-    const [png, duration] = await Promise.all([
-      extractPoster(parsed.data.videoUrl),
-      probeDuration(parsed.data.videoUrl).catch(() => undefined),
-    ]);
+    const { poster, duration } = await posterAndDuration(parsed.data.videoUrl);
     return Response.json({
-      dataUrl: `data:image/png;base64,${png.toString("base64")}`,
+      dataUrl: `data:image/png;base64,${poster.toString("base64")}`,
       duration,
     });
   } catch (err) {
