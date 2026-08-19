@@ -1,0 +1,192 @@
+@import "tailwindcss";
+/* Beautiful UI primitives (MIT, © 2026 Shane Levine — see THIRD_PARTY_NOTICES.md).
+ * Component classes (bg-surface, text-ink-2, border-line…) resolve to the
+ * variables below, so the whole set restyles into KINO's dark film-lab look. */
+@import "../styles/beautifului-tokens.css";
+
+@theme {
+  /* Warm film-lab darkroom palette */
+  --color-ink-950: #0a0908;
+  --color-ink-900: #100e0b;
+  --color-ink-850: #14110d;
+  --color-ink-800: #1a1712;
+  --color-ink-750: #201c15;
+  --color-ink-700: #2a2418;
+  --color-ink-600: #3a3324;
+
+  --color-bone-50: #faf5e9;
+  --color-bone-100: #f2ead9;
+  --color-bone-300: #cfc4ab;
+  --color-bone-500: #a2977f;
+  --color-bone-600: #7d7360;
+
+  --color-safelight-300: #ffd28a;
+  --color-safelight-400: #ffb454;
+  --color-safelight-500: #f59e1b;
+  --color-safelight-600: #d97e06;
+  --color-safelight-950: #3a2504;
+
+  --color-rec-400: #f26d6d;
+  --color-rec-500: #e5484d;
+  --color-rec-900: #4a1214;
+
+  --color-print-400: #7fd1a0;
+  --color-print-500: #63b26a;
+  --color-print-900: #11321a;
+
+  --font-display: var(--font-instrument), Georgia, serif;
+  --font-sans: var(--font-geist), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --animate-fade-up: fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-rec-pulse: rec-pulse 1.6s ease-in-out infinite;
+  --animate-leader: leader 1.4s linear infinite;
+  --animate-shimmer: shimmer 2.4s linear infinite;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes rec-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
+  @keyframes leader {
+    0% {
+      transform: rotate(0deg);
+    }
+    100% {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes shimmer {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+}
+
+html,
+body {
+  height: 100%;
+  background-color: var(--color-ink-950);
+  color: var(--color-bone-100);
+  overscroll-behavior: none;
+}
+
+/* Beautiful UI tokens re-tuned for the dark film-lab theme. */
+:root {
+  --page: #0a0908;
+  --canvas: #0a0908;
+  --surface: #1a1712;
+  --inset: #14110d;
+  --hover: #201c15;
+  --hover-2: #2a2418;
+  --ink: #f2ead9;
+  --ink-2: #a2977f;
+  --ink-3: #7d7360;
+  --line: #2a2418;
+  --line-strong: #3a3324;
+  --field: #14110d;
+  --accent: #f59e1b;
+  --accent-ink: #d97e06;
+  --accent-tint: #3a2504;
+  --green: #63b26a;
+  --green-tint: #11321a;
+  --orange: #f59e1b;
+  --orange-tint: #3a2504;
+  --red: #f26d6d;
+  --red-tint: #4a1214;
+  --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.35);
+  --shadow-overlay: 0 8px 40px rgba(0, 0, 0, 0.6);
+}
+
+::selection {
+  background: var(--color-safelight-500);
+  color: var(--color-ink-950);
+}
+
+/* Film grain overlay */
+.grain {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 240px 240px;
+  mix-blend-mode: overlay;
+}
+
+/* Vignette for the canvas area */
+.vignette::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 55%,
+    rgba(4, 3, 2, 0.55) 100%
+  );
+}
+
+/* Slim warm scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-600) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-ink-600);
+  border-radius: 4px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--color-safelight-600);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Timecode-style label */
+.tc {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-bone-500);
+}
+
+/* Sprocket-hole rail used as a decorative divider */
+.sprockets {
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--color-ink-700) 0 10px,
+    transparent 10px 22px
+  );
+  background-size: 22px 6px;
+  background-repeat: repeat-x;
+}
+
+/* Disabled video controls tint */
+video::-webkit-media-controls-panel {
+  background-image: linear-gradient(transparent, rgba(10, 9, 8, 0.8));
+}
