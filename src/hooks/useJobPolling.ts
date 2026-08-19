@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { settingsHeaders, useStudio } from "@/lib/store";
-import { notifyJobFailed, notifyTakeReady } from "@/lib/notify";
+import { notifyJobFailed, notifyTakeReady, emitAutoQA } from "@/lib/notify";
 import type { JobStatus } from "@/lib/types";
 
 const POLL_INTERVAL_MS = 5000;
@@ -30,10 +30,15 @@ export function useJobPolling(): void {
     const headers = settingsHeaders(state.settings);
 
     // Poster backfill: completed takes without a poster (old jobs, or a fresh
-    // session — blob poster URLs die on reload). One per tick to stay gentle.
+    // session — blob poster URLs die on reload). One per tick to stay gentle;
+    // "failed:" sentinels (expired source URLs) are skipped so we never spin.
     for (const ws of state.workspaces) {
       const needsPoster = ws.jobs.find(
-        (j) => j.status === "completed" && j.videoUrl && !j.posterUrl,
+        (j) =>
+          j.status === "completed" &&
+          j.videoUrl &&
+          j.posterUrl === undefined &&
+          !(j as { posterFailed?: boolean }).posterFailed,
       );
       if (needsPoster?.videoUrl) {
         const url = needsPoster.videoUrl;
@@ -57,9 +62,12 @@ export function useJobPolling(): void {
               if (Object.keys(patch).length) {
                 useStudio.getState().updateJob(needsPoster.id, patch);
               }
+            } else {
+              // Expired/unfetchable source — mark so we never retry.
+              useStudio.getState().updateJob(needsPoster.id, { posterFailed: true });
             }
           } catch {
-            // cosmetic
+            useStudio.getState().updateJob(needsPoster.id, { posterFailed: true });
           }
         })();
         break;
@@ -122,6 +130,10 @@ export function useJobPolling(): void {
               completedAt: Date.now(),
             });
             notifyTakeReady("KINO — take ready", "A finished take just landed on the canvas.");
+            // Auto-QA loop: hand the take to the chat for vision inspection.
+            if (useStudio.getState().settings.autoQA) {
+              emitAutoQA(jobId);
+            }
             // Same-origin poster (blob URL) + real duration for edit planning.
             void (async () => {
               try {

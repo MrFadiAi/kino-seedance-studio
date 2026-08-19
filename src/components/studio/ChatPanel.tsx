@@ -5,7 +5,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { activeWorkspaceSelector, settingsHeaders, useStudio } from "@/lib/store";
 import { compressImage, friendlyError } from "@/lib/utils";
-import { requestNotifyPermission } from "@/lib/notify";
+import { requestNotifyPermission, onAutoQA } from "@/lib/notify";
 import { MessageBubble } from "@/components/studio/MessageBubble";
 import { Composer } from "@/components/studio/Composer";
 import { ModelBar } from "@/components/studio/ModelBar";
@@ -241,6 +241,45 @@ export function ChatPanel() {
       }
     }
   }, [chat.messages, workspace, addJob]);
+
+  // ── Auto-QA: subscribe to completion events; batch siblings and nudge the
+  // director to vision-inspect once the chat is idle. ──
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  const autoQARef = useRef<string[]>([]);
+  useEffect(() => {
+    return onAutoQA((jobId) => {
+      console.log("[auto-QA] completion event:", jobId);
+      if (autoQARef.current.includes(jobId)) return;
+      autoQARef.current.push(jobId);
+      const flush = () => {
+        const batch = autoQARef.current;
+        if (!batch.length) return;
+        if (chatRef.current.status !== "ready") {
+          console.log("[auto-QA] chat busy, holding batch", batch);
+          return; // retried by the interval below
+        }
+        autoQARef.current = [];
+        console.log("[auto-QA] sending trigger for", batch);
+        chatRef.current.sendMessage({
+          role: "user",
+          parts: [
+            {
+              type: "text",
+              text: `[auto-QA trigger] ${batch.length === 1 ? `Take ${batch[0]} just completed` : `${batch.length} takes just completed (${batch.join(", ")})`} — run inspect_take on ${batch.length === 1 ? "it" : "each of them in this turn"} now and report the verdict(s) tersely. If any verdict is not "pass", propose the specific corrected reshoot (prompt fix included) but do NOT fire it without my approval.`,
+            },
+          ],
+        });
+      };
+      // Batch window: siblings from a multi-shot render land within seconds.
+      window.setTimeout(flush, 2500);
+      // Safety net: flush held batches whenever the chat frees up.
+      const retry = window.setInterval(() => {
+        if (autoQARef.current.length && chatRef.current.status === "ready") flush();
+      }, 5000);
+      window.setTimeout(() => window.clearInterval(retry), 120_000);
+    });
+  }, []);
 
   // ── Composer draft (from editor dock actions) ──
   useEffect(() => {

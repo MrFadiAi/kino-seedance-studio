@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bot, Clapperboard, Footprints, Timer, X } from "lucide-react";
+import { Bot, Clapperboard, Footprints, ScanSearch, Timer, X } from "lucide-react";
 import { settingsHeaders, useStudio } from "@/lib/store";
 import { SKILLS } from "@/lib/agent/skills";
 import { cn } from "@/lib/utils";
@@ -71,6 +71,22 @@ export function ModelBar() {
           </button>
         );
       })}
+
+      {/* Auto-QA toggle */}
+      <button
+        type="button"
+        onClick={() => saveSettings({ autoQA: !settings.autoQA })}
+        title="Auto-run vision QA on every completed take"
+        className={cn(
+          "flex shrink-0 items-center gap-1.5 rounded-chip border px-2 py-0.5 font-mono text-[11px] transition-colors",
+          settings.autoQA
+            ? "border-safelight-500 bg-safelight-950/60 text-safelight-300"
+            : "border-ink-600 text-bone-400 hover:border-safelight-600 hover:text-bone-200",
+        )}
+      >
+        <ScanSearch className="size-3" />
+        Auto-QA
+      </button>
 
       <div className="h-4 w-px bg-ink-700" aria-hidden />
 

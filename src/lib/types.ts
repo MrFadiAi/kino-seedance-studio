@@ -100,6 +100,8 @@ export interface VideoJob {
   videoUrl?: string;
   /** Same-origin poster (first frame) served by /api/video/poster. */
   posterUrl?: string;
+  /** Poster extraction failed (e.g. expired CDN URL) — stop retrying. */
+  posterFailed?: boolean;
   /** Real rendered duration in seconds (probed at completion). */
   durationSec?: number;
   error?: string;
@@ -179,6 +181,8 @@ export interface StudioSettings {
   videoDuration: string;
   /** Default resolution ("auto" | 480p | 720p | 720p-esr | … ). */
   videoResolution: string;
+  /** Auto-run vision QA on every completed take (via the chat agent). */
+  autoQA: boolean;
 }
 
 export interface HealthReport {

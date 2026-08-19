@@ -87,6 +87,7 @@ const DEFAULT_SETTINGS: StudioSettings = {
   videoModel: "auto",
   videoDuration: "auto",
   videoResolution: "auto",
+  autoQA: false,
 };
 
 interface StudioState {
@@ -104,9 +105,13 @@ interface StudioState {
   activeSkillId: string | null;
   /** Top-level view: the studio or the CapCut-style editor tab. */
   activeTab: "studio" | "editor";
+  /** Completed job ids waiting for the auto-QA chat nudge (transient). */
+  autoQAPending: string[];
 
   setActiveSkill: (id: string | null) => void;
   setActiveTab: (tab: "studio" | "editor") => void;
+  pushAutoQA: (jobId: string) => void;
+  clearAutoQA: (jobIds: string[]) => void;
 
   // ── Edit project ──
   addEditClip: (workspaceId: string, clip: Omit<EditClip, "id">) => void;
@@ -172,12 +177,25 @@ export const useStudio = create<StudioState>()(
       composerAssetIds: null,
       activeSkillId: null,
       activeTab: "studio",
+      autoQAPending: [],
       settings: DEFAULT_SETTINGS,
 
       setComposerDraft: (draft) => set({ composerDraft: draft }),
       setComposerAssets: (ids) => set({ composerAssetIds: ids }),
       setActiveSkill: (id) => set({ activeSkillId: id }),
       setActiveTab: (tab) => set({ activeTab: tab }),
+
+      pushAutoQA: (jobId) =>
+        set((s) =>
+          s.autoQAPending.includes(jobId)
+            ? s
+            : { autoQAPending: [...s.autoQAPending, jobId] },
+        ),
+
+      clearAutoQA: (jobIds) =>
+        set((s) => ({
+          autoQAPending: s.autoQAPending.filter((id) => !jobIds.includes(id)),
+        })),
 
       addEditClip: (workspaceId, clip) =>
         set((s) => ({
@@ -632,6 +650,17 @@ export function ensureActiveWorkspace(): void {
 
 export function activeWorkspaceSelector(s: StudioState): Workspace | undefined {
   return s.workspaces.find((w) => w.id === s.activeWorkspaceId) ?? s.workspaces[0];
+}
+
+// Debug bridge for live diagnostics (dev tools console: __kino.get()).
+if (typeof window !== "undefined") {
+  (window as unknown as { __kino?: unknown }).__kino = {
+    get: () => useStudio.getState(),
+    emitAutoQA: (id: string) => {
+      // Lazy import would complicate; duplicate the emitter call via notify.
+      void import("@/lib/notify").then((m) => m.emitAutoQA(id));
+    },
+  };
 }
 
 /** Headers carrying user settings to our own API (env vars win server-side). */

@@ -2,6 +2,20 @@
 
 /** Desktop notification + soft chime when a take lands. */
 
+// ── Auto-QA pub-sub: polling → chat panel, without store round-trips. ──────
+
+type AutoQAListener = (jobId: string) => void;
+const autoQAListeners = new Set<AutoQAListener>();
+
+export function emitAutoQA(jobId: string): void {
+  for (const listener of autoQAListeners) listener(jobId);
+}
+
+export function onAutoQA(listener: AutoQAListener): () => void {
+  autoQAListeners.add(listener);
+  return () => autoQAListeners.delete(listener);
+}
+
 let chimeCtx: AudioContext | null = null;
 
 export async function requestNotifyPermission(): Promise<void> {
