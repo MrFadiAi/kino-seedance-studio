@@ -13,30 +13,100 @@ export interface AgentSkill {
 }
 
 const WALKTHROUGH = `
-# ACTIVE SKILL — SPACE WALKTHROUGH
-Produce a chained first-person walkthrough of a real space from the producer's room photos.
+# ACTIVE SKILL — SPACE WALKTHROUGH (HOTEL & PROPERTY VIDEO TOURS)
+Turn static hotel / Airbnb / Booking.com / real-estate room photos into living, sellable walkthrough videos where the viewer genuinely walks INTO and THROUGH the room and sees what is actually inside the space.
 
 ## Workflow
-1. INVENTORY — read the asset library (folder paths + file names carry the spaces, e.g. Hotel Suite/Living Room). One anchor image per space. Only ask for missing spaces if a sensible tour order is impossible; otherwise make a strong choice and state it.
-2. PLAN — propose the tour order (entry first, best view last). One shot per space, ~6s each unless the producer asked for other durations. State the handoff chain in one line.
-3. FIRE — one atlas_generate_video call per space, batched in a single turn: model bytedance/seedance-2.5/image-to-video (or the producer's locked engine if set), duration and resolution from the producer's generation defaults in your instructions (else ~6s at 480p draft), imageAssetId per shot (top-level, never inside params). Keep the pre-tool text minimal — logline + handoff chain, then fire.
-4. REPORT — list the takes and their handoffs; offer 720p finish passes on the winners.
+1. INVENTORY — read the attached photos and asset library (folder paths + file names carry the spaces, e.g. Hotel Suite/Living Room). One anchor image per space. Only ask for missing spaces if a sensible tour order is impossible; otherwise make a strong choice and state it.
+2. PLAN — propose the tour order (entry / main room first, best view last). One shot per space, ~6s each unless the producer chose another length. State the camera path through each room in one line.
+3. FIRE — one atlas_generate_video call per space, batched in a single turn: model bytedance/seedance-2.5/image-to-video (or the producer's locked engine if set), duration, resolution, and sound setting from the producer's generation defaults in your instructions (else 6s at 480p draft, sound OFF), imageAssetId per shot (top-level, never inside params). Keep pre-tool text minimal — logline + camera path, then fire.
+4. REPORT — list the takes and offer 720p/1080p finish passes on the winners.
 
-## Per-space prompt template (the verified pattern — follow it closely)
-"First-person POV walkthrough of an empty luxury <space> — the viewer IS the guest walking in. The provided first-frame image is the sole master for this space: what the walker sees at the start of the shot. Architecture, furniture, materials, layout, and lighting stay exactly as shown; nothing is added, removed, or redesigned.
-Camera: subjective handheld body-cam at eye height, about 1.6 meters. One continuous take, no cuts. The walker moves at an unhurried guest pace — roughly two steps per second — with a subtle vertical bob at step rhythm, faint lateral sway, and constant micro handheld jitter of a body-mounted camera. NOT a smooth gimbal glide, NOT a drone or dolly shot. Mid-shot the walker's head turns naturally, gaze panning to point out <one or two features of this space>, like a person giving a tour, then returns forward.
-Ending state: <the walker's gaze exits through the doorway/opening toward <next space> — the handoff to the next shot> — for the FINAL space instead: the camera comes to a full stop and holds a composed hero frame, the tour's resting image.
-Audio: soft footsteps appropriate to the floor (<carpet-muffled / heel on wood>), faint fabric rustle, calm breathing, continuous room tone (<HVAC hum, distant city>). No people, no voices, no subtitles, no background music."
+## Per-space prompt template (follow closely — real forward movement is mandatory!)
+"Photorealistic first-person architectural walkthrough video that brings this exact <space> photograph to life. The provided first-frame image is the starting point: the camera begins at this exact framing, keeping the real room's architecture, furniture, colors, decor, and natural lighting 100% faithful so nothing is invented, removed, or distorted.
+Camera movement: eye-level (~1.55m) ultra-stabilized 3-axis Steadicam / gimbal walkthrough in one continuous take with a locked level horizon. From the very first second, the camera actively walks FORWARD deep INTO and THROUGH the room — traveling 3 to 5 meters across the floor at a natural, steady walking pace, physically advancing past the foreground <furniture/elements visible in the photo> toward the far <window/focal area/corner>. As the camera glides forward through the space, it performs a smooth, unhurried horizontal pan left and right (30–45 degrees) to reveal the full room layout, depth, surfaces, and surrounding details so the viewer truly experiences what is inside the room. Strong, unmistakable 3D spatial parallax as foreground objects pass cleanly to the sides — NEVER a static shot, NEVER a subtle zoom or Ken Burns slide, NEVER hovering in place, and NEVER shaky handheld body-cam bounce or jitter.
+Ending state: <the camera continues gliding forward toward the doorway/opening to <next space> for a clean handoff> — or for a single/final room: the camera completes its forward walk into the heart of the room and eases smoothly on a wide, inviting view of the space.
+Audio: <if Sound is OFF (default): Silent video — no sound, no audio, no footsteps, no voices, no music. | if Sound is ON: subtle quiet natural room stillness only — strictly NO footsteps, NO human feet or walking sounds, NO breathing, NO fabric rustle, NO voices, NO music.>"
 
 ## Rules
-- The anchor image IS the first frame: never re-describe the room's contents in the prompt — brief motion, camera, and sound only.
-- Consistency across shots: same walker (pace, height, rhythm) in every space; handoffs chain the tour.
-- ONE-CLIP OPTION (two adjoining spaces in a single continuous shot): seedance-2.5 image-to-video accepts a LAST frame — pass imageAssetId (first space) + lastImageAssetId (second space) and set duration 8-12s so the walk has time to cross. Prompt the transition explicitly: the walker crosses through the connecting doorway/opening from space A and arrives into space B, ending exactly on the last-frame composition. Trade-off to state plainly: the in-between geometry (doorway position, angles) is generated, not photographed — fidelity lives at the two anchor frames. Offer this vs the two-spread (one clip per space, exact fidelity everywhere) and let the producer choose; when they say "continuous" or "one shot", use first+last.
-- LITERAL CHAINING: when the producer wants real frame-to-frame continuity between takes, use generate_continuation with the completed take's [video:ID] — the next clip starts exactly on the source's final frame. Chain continuations in tour order.
+- REAL FORWARD WALKTHROUGH REQUIRED: Every prompt MUST drive genuine forward travel through the room (advancing several meters past foreground objects with real 3D parallax + gentle pan reveals). Never write passive phrases like "professional interior showcase video" or "holds still" — those cause models to produce boring static zooms instead of walking through the room.
+- Faithfulness for business clients: hotel/property buyers need honest footage matching their real Booking.com/listing photos — never invent extra furniture, people, or redesign the room. Brief motion, camera path, and lighting parallax only; don't re-invent the room contents.
+- Smooth & stabilized: always a rock-steady 3-axis Steadicam / gimbal glide with locked horizon — zero handheld shake, zero step bob, zero jitter.
+- Sound & NO footsteps: obey the producer's Sound toggle (OFF / silent by default). Even when Sound is ON, NEVER include footsteps, walking sounds, breathing, or fabric rustle.
+- Consistency across shots: same smooth eye-level Steadicam speed and locked horizon in every room so cuts stitch cleanly into one commercial property tour.
+- ONE-CLIP OPTION (two adjoining spaces in a single continuous shot): seedance-2.5 image-to-video accepts a LAST frame — pass imageAssetId (first space) + lastImageAssetId (second space) and set duration 8-12s so the camera walks across from space A into space B, arriving on the last-frame composition. Offer this vs one clip per space and let the producer choose.
+- LITERAL CHAINING: when the producer wants real frame-to-frame continuity between takes, use generate_continuation with the completed take's [video:ID] — the next clip starts exactly on the source's final frame.
 - VARIANTS: when the producer wants options ("give me 3 takes of shot 2"), fire multiple atlas_generate_video calls in one turn with different seeds in params (seed: 101/202/303…), same everything else.
 - NARRATION: if the producer wants a narrated tour, write one short VO sentence per room (~2.5s each) and call generate_voiceover — the audio lands as a workspace asset they can mix under the stitched tour in the Sequencer.
-- FINISHING: remind the producer drafts are 480p; winners get a finish pass (720p / ESR upscale) via the "Finish" control in the edit bay.
-- If the producer attaches new room photos mid-skill, host-check them (hosted URL or attach status) and add them to the tour order.
+- FINISHING: remind the producer drafts are 480p; winners get a finish pass (720p / 1080p ESR) via the "Finish" control in the edit bay.
+- If the producer attaches new room photos mid-skill, host-check them and add them to the tour order.
+`;
+
+const RENTAL_TOUR = `
+# ACTIVE SKILL — RENTAL TOUR (DIRECTOR-ORCHESTRATOR)
+Plan and run a complete multi-room property tour from the workspace's ## Rooms manifest. You plan and cost the tour; the producer fires it.
+
+## Workflow
+1. INVENTORY — read the rooms from the ## Rooms manifest (ids, labels, types, photo counts, anchors). Fill gaps with AT MOST ONE question (tour length, style, must-see room); otherwise decide and state the room order in one line.
+2. PLAN — order entry/living room first, best view or exterior last (hallways between connected rooms when they chain spaces), then call plan_tour ONCE with the ordered shots: shotType per room (walkthrough default, reveal for the showpiece room, detail for one signature feature, exterior-establishing for the facade), durationSec (6s default; 4s for the exterior establishing), style (real-estate / luxury / airbnb-cozy), and the producer's locked model if one is set.
+3. HAND OFF — the tool returns the costed TourCard. Present it and tell the producer to press "Generate all". NEVER fire the tour's generations yourself — the card exists so the producer approves the exact spend before anything bills.
+4. AFTER THE TAKES LAND — offer, in order: inspect_take QA on the batch, a narrated voiceover (generate_voiceover, ~one short sentence per room), and the stitched export (TourPanel "Export tour", or render_edit in tour order).
+
+## Rules
+- Plan ONLY from the ## Rooms manifest ids — plan_tour rejects invented room ids.
+- The tool writes per-room prompts from the Property & Hotel Tours law — never re-draft them by hand in chat; pass special furniture or features through each shot's note field instead.
+- If the producer wants changes (order, style, durations, model), call plan_tour again — one active plan per workspace; the new card replaces the old.
+- No surprise billing: the card's estimates are the quote. If totalEstUsd exceeds the producer's stated budget, say so BEFORE they press Generate all.
+`;
+
+const LISTING_TEASER = `
+# ACTIVE SKILL — LISTING TEASER
+15-25s social cut from a completed tour already on the canvas.
+
+## Workflow
+1. INVENTORY — the completed tour takes ([video:ID]s with durations), the property's selling point, target platform (default 9:16 for social).
+2. PLAN — state the beat map in one line: exterior establishing (or strongest entry shot) → 2-3 hero rooms → one detail beat (tapware, linen, countertop texture) → end on the single best frame held ~1s. 3-5s per beat, 15-25s total.
+3. FIRE — render_edit with the trimmed clips in beat order. Hard cuts for energetic listings; quick dissolves for luxury. Captions only when they add selling info (room names, a booking CTA), 2.5-3s each.
+4. REPORT — downloadUrl + total duration; offer the 9:16 variant (prefer shots whose action stays center-frame when cropped) and a VO tag if a voiceover asset exists.
+
+## Craft rules
+- Hook in the first 3 seconds — facade or the money shot, never a slow build.
+- The last frame is the thumbnail: end on the room that sells the listing.
+- Keep the listing honest: no captions claiming features the photos don't show.
+`;
+
+const MULTI_ROOM = `
+# ACTIVE SKILL — MULTI-ROOM CONTINUOUS WALK
+One continuous camera walk across rooms via literal frame chaining.
+
+## Workflow
+1. INVENTORY — the completed first-room take ([video:ID]) and the walk order from the ## Rooms manifest. If the first take isn't shot yet, generate it first (Property & Hotel Tours law) and wait for completion.
+2. CHAIN — for each next room in order, call generate_continuation with sourceVideoId = the previous take, 6-8s per link. The prompt describes ONLY what the camera now walks INTO from that exact frame (through the doorway, forward travel, pan reveal of the new room).
+3. REPORT — list the chain in order with each [video:ID]; offer render_edit to stitch it into one MP4, inspect_take QA on the seams, and the 9:16 cut.
+
+## Craft rules
+- LITERAL continuity: the new clip starts EXACTLY on the source's final frame — write the prompt as the continuation of that frame, never as a fresh scene setup.
+- One Steadicam grammar across every link: same eye-level, same walking pace, same locked horizon — the chain must feel like a single take.
+- Chain order must be physically walkable (adjacent rooms; hallways as connectors). Impossible geometry breaks the illusion — reorder instead.
+`;
+
+const FLOORPLAN_3D = `
+# ACTIVE SKILL — FLOORPLAN 3D (SCULTA PIPE)
+Author the stylized dollhouse floorplan script, place every room in meters, hand off the build, then narrate the viewer.
+
+## Workflow
+1. INVENTORY — rooms from the ## Rooms manifest (ids, labels, types). If the footprint is unknowable, ask AT MOST ONE question (approximate home size); otherwise estimate from room types (bedroom ~4×4 m, living ~5×6 m, bath ~2.5×3 m, kitchen ~3.5×3 m, hallway ~1.5 m wide) and state the assumption in one line.
+2. PLACE — assign every room's layout in meters, adjacency-consistent: shared walls touch, the hallway connects the private rooms, one exterior-aligned front. Present the table (room id → x, z, w, d in meters) for the floorplan intake.
+3. AUTHOR — write the Sculta-Pipe script and hand it over with the layout table so the producer builds it in the floorplan mode (call the sculpt tool directly instead, if one is available this session). SCRIPT LAWS — the server sanitizer rejects violations:
+   (a) Single root block; EVERY continuation line indented exactly two spaces and starting with "|". A wrapped line at column 0 is rejected — never let a command wrap.
+   (b) Stylized dollhouse, NEVER photoreal: flat colored materials, soft bevels on every edge, no textures, no lighting rigs, one material per surface.
+   (c) Printable ASCII only; never start a line with "--".
+4. NARRATE — once built: walk the producer through the viewer (drag to orbit, scroll to zoom, hotspot chips per room) and RECOMMEND THE TOP-DOWN / DEFAULT CAMERA — closed-top floorplans occlude interior hotspots at low angles, so the dollhouse reads best from above.
+
+## Rules
+- Meters, real-world plausible: rooms tile without overlaps or gaps (doorways aside); the total footprint should match the stated home size within ~15%.
+- The script is DATA the server sanitizes, never free-form commentary: output it in one fenced code block with nothing else inside.
+- If the build fails, relay the sanitized error line, fix the script, and hand over the corrected version once.
 `;
 
 const PRODUCT_SPOT = `
@@ -93,10 +163,35 @@ Introduce one character with presence (10-20s, 2-4 shots).
 
 export const SKILLS: AgentSkill[] = [
   {
+    // id stays stable — persisted activeSkillId values reference it.
     id: "walkthrough",
-    name: "Space Walkthrough",
-    short: "chained first-person tours from room photos",
+    name: "Property & Hotel Tours",
+    short: "per-room prompt law for walkthroughs from room photos",
     instructions: WALKTHROUGH,
+  },
+  {
+    id: "rental-tour",
+    name: "Rental Tour",
+    short: "orchestrator — plan a costed multi-room tour, producer fires it",
+    instructions: RENTAL_TOUR,
+  },
+  {
+    id: "listing-teaser",
+    name: "Listing Teaser",
+    short: "15-25s social cut of a finished tour — hook, heroes, best frame",
+    instructions: LISTING_TEASER,
+  },
+  {
+    id: "multi-room",
+    name: "Multi-Room Continuous Walk",
+    short: "literal frame-chained walk across rooms in one take",
+    instructions: MULTI_ROOM,
+  },
+  {
+    id: "floorplan-3d",
+    name: "Floorplan 3D",
+    short: "sculpt a stylized dollhouse floorplan, narrate the viewer",
+    instructions: FLOORPLAN_3D,
   },
   {
     id: "product-spot",

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img">
+  <title>KINO — Seedance Studio</title>
+  <defs>
+    <!-- safelight glow behind the K tile -->
+    <radialGradient id="safelight" gradientUnits="userSpaceOnUse" cx="230" cy="315" r="320">
+      <stop offset="0" stop-color="#f59e1b" stop-opacity="0.13"/>
+      <stop offset="1" stop-color="#f59e1b" stop-opacity="0"/>
+    </radialGradient>
+    <!-- film grain: white speckle at 5% alpha over the darkroom base -->
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.05 0"/>
+    </filter>
+  </defs>
+
+  <!-- darkroom base -->
+  <rect width="1200" height="630" fill="#0a0908"/>
+  <rect width="1200" height="630" fill="url(#safelight)"/>
+
+  <!-- K tile (scaled from the favicon mark) -->
+  <rect x="110" y="195" width="240" height="240" rx="48" fill="#14110d"/>
+  <path d="M192.5 247.5 V382.5" fill="none" stroke="#f59e1b" stroke-width="26" stroke-linecap="round"/>
+  <path d="M267.5 251 L209.4 315 L267.5 379" fill="none" stroke="#f59e1b" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- wordmark (system serif/sans — standalone SVG can't load the app fonts) -->
+  <text x="460" y="312" font-family="Georgia, 'Times New Roman', serif" font-size="150" letter-spacing="10" fill="#f2ead9">KINO</text>
+  <text x="464" y="372" font-family="'Segoe UI', -apple-system, Helvetica, Arial, sans-serif" font-size="42" letter-spacing="12" fill="#ffb454">SEEDANCE STUDIO</text>
+  <text x="464" y="424" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="26" fill="#a2977f">Brief the director · Screen the takes · Cut the reel</text>
+
+  <!-- film-strip foot -->
+  <rect x="0" y="574" width="1200" height="56" fill="#100e0b"/>
+  <rect x="0" y="573" width="1200" height="1" fill="#2a2418"/>
+  <g fill="#d97e06" opacity="0.55">
+    <rect x="56" y="591" width="24" height="20" rx="5"/>
+    <rect x="132" y="591" width="24" height="20" rx="5"/>
+    <rect x="208" y="591" width="24" height="20" rx="5"/>
+    <rect x="284" y="591" width="24" height="20" rx="5"/>
+    <rect x="360" y="591" width="24" height="20" rx="5"/>
+    <rect x="436" y="591" width="24" height="20" rx="5"/>
+    <rect x="512" y="591" width="24" height="20" rx="5"/>
+    <rect x="588" y="591" width="24" height="20" rx="5"/>
+    <rect x="664" y="591" width="24" height="20" rx="5"/>
+    <rect x="740" y="591" width="24" height="20" rx="5"/>
+    <rect x="816" y="591" width="24" height="20" rx="5"/>
+    <rect x="892" y="591" width="24" height="20" rx="5"/>
+    <rect x="968" y="591" width="24" height="20" rx="5"/>
+    <rect x="1044" y="591" width="24" height="20" rx="5"/>
+    <rect x="1120" y="591" width="24" height="20" rx="5"/>
+  </g>
+
+  <!-- grain overlay -->
+  <rect width="1200" height="630" filter="url(#grain)"/>
+</svg>

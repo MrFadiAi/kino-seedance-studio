@@ -16,7 +16,31 @@ const bodySchema = z.object({
    * base64 anchor: derive the first-frame image from this source video.
    */
   firstFrameFromVideo: z.httpUrl().optional(),
+  /**
+   * Hosted anchor image (tour queue): fetched + inlined base64 server-side so
+   * 15 MB payloads never cross the client→server hop. Reuses the validated
+   * staging path — `params.image` ends up in the same data-URL shape.
+   */
+  imageUrl: z.httpUrl().optional(),
 });
+
+/** Fetch a hosted image and inline it as a base64 data URL — the same staging
+ * shape extractFirstFrame produces for video-derived anchors. */
+async function fetchHostedImage(url: string): Promise<string> {
+  const res = await fetch(url, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch the anchored image (${res.status}).`);
+  }
+  const mime = (res.headers.get("content-type") ?? "image/jpeg").split(";")[0];
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.byteLength > 15 * 1024 * 1024) {
+    throw new Error("Anchored image too large (max 15 MB).");
+  }
+  return `data:${mime};base64,${buf.toString("base64")}`;
+}
 
 export async function POST(req: Request) {
   const key = atlasKey(req);
@@ -44,9 +68,24 @@ export async function POST(req: Request) {
     if (parsed.data.firstFrameFromVideo && params.image === undefined) {
       params.image = await extractFirstFrame(parsed.data.firstFrameFromVideo);
     }
+    if (parsed.data.imageUrl && params.image === undefined) {
+      params.image = await fetchHostedImage(parsed.data.imageUrl);
+    }
+    // Dry-run seam (E2E): full zod validation + image staging ran above; skip
+    // the MCP spawn and billing entirely. The id encodes the submit time for
+    // the stateless mock in /api/atlas/status.
+    if (req.headers.get("x-kino-dry-run") === "1") {
+      return NextResponse.json({
+        requestId: `dryrun-${Date.now().toString(36)}`,
+        provider: "atlas",
+        dryRun: true,
+      });
+    }
+    const videoAudio = req.headers.get("x-kino-video-audio") === "true";
     const { predictionId } = await atlasGenerateVideo(key, {
       model: parsed.data.model,
       params,
+      audio: videoAudio,
     });
     return NextResponse.json({ requestId: predictionId, provider: "atlas" });
   } catch (err) {

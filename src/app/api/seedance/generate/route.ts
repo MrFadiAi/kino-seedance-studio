@@ -78,7 +78,7 @@ export async function POST(req: Request) {
       audiosList: d.audiosList,
       video: d.video,
       lastImage: d.lastImage,
-      generateAudio: d.generateAudio,
+      generateAudio: d.generateAudio ?? req.headers.get("x-kino-video-audio") === "true",
     }, muapi);
     return NextResponse.json({ requestId });
   } catch (err) {

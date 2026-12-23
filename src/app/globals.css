@@ -13,13 +13,18 @@
   --color-ink-750: #201c15;
   --color-ink-700: #2a2418;
   --color-ink-600: #3a3324;
+  --color-ink-500: #4a4230;
 
   --color-bone-50: #faf5e9;
   --color-bone-100: #f2ead9;
+  --color-bone-200: #e0d7c2;
   --color-bone-300: #cfc4ab;
+  --color-bone-400: #b8ae95;
   --color-bone-500: #a2977f;
   --color-bone-600: #7d7360;
+  --color-bone-700: #60584a;
 
+  --color-safelight-200: #ffe1b4;
   --color-safelight-300: #ffd28a;
   --color-safelight-400: #ffb454;
   --color-safelight-500: #f59e1b;
@@ -34,14 +39,59 @@
   --color-print-500: #63b26a;
   --color-print-900: #11321a;
 
-  --font-display: var(--font-instrument), Georgia, serif;
-  --font-sans: var(--font-geist), system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: var(--font-instrument), "Iowan Old Style", Palatino, Georgia, serif;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "Cascadia Mono", "SF Mono", Menlo, monospace;
+
+  /* — Display type scale — serif headings for empty states, panels, dialogs.
+     Tailwind emits size + line-height + tracking together:
+     `font-display text-display-lg` — */
+  --text-display-xl: clamp(2.75rem, 2rem + 3.2vw, 4.25rem);
+  --text-display-xl--line-height: 1.02;
+  --text-display-xl--letter-spacing: -0.022em;
+  --text-display-lg: clamp(2.125rem, 1.7rem + 1.8vw, 3rem);
+  --text-display-lg--line-height: 1.06;
+  --text-display-lg--letter-spacing: -0.018em;
+  --text-display-md: clamp(1.625rem, 1.45rem + 0.8vw, 2rem);
+  --text-display-md--line-height: 1.12;
+  --text-display-md--letter-spacing: -0.014em;
+  --text-display-sm: 1.375rem;
+  --text-display-sm--line-height: 1.18;
+  --text-display-sm--letter-spacing: -0.01em;
+
+  /* — Radius scale additions — chips/controls/cards (6/8/10px) live in the
+     beautifului tokens file; these extend the ladder upward. — */
+  --radius-media: 12px;
+  --radius-panel: 14px;
+  --radius-pill: 999px;
+
+  /* — Layered elevation utilities — sources live in :root below
+     (`shadow-elev-1 … shadow-elev-5`, plus `shadow-glow`). — */
+  --shadow-elev-1: var(--elev-1);
+  --shadow-elev-2: var(--elev-2);
+  --shadow-elev-3: var(--elev-3);
+  --shadow-elev-4: var(--elev-4);
+  --shadow-elev-5: var(--elev-5);
+  --shadow-glow: var(--glow-accent);
 
   --animate-fade-up: fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-rec-pulse: rec-pulse 1.6s ease-in-out infinite;
   --animate-leader: leader 1.4s linear infinite;
   --animate-shimmer: shimmer 2.4s linear infinite;
+
+  /* — Motion system — easing curves as utilities (ease-glide, ease-spring,
+     ease-swift); durations resolve from :root so the studio's tempo retunes
+     in one place. — */
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --ease-swift: cubic-bezier(0.4, 0, 0.2, 1);
+  --default-transition-duration: 170ms;
+  --default-transition-timing-function: var(--ease-glide);
+
+  --animate-fade-in: fade-in var(--motion-base) ease-out both;
+  --animate-scale-in: scale-in var(--motion-base) var(--ease-glide) both;
+  --animate-pop-in: pop-in var(--motion-base) var(--ease-spring) both;
+  --animate-soft-pulse: soft-pulse 2.8s ease-in-out infinite;
 
   @keyframes fade-up {
     from {
@@ -78,6 +128,31 @@
       background-position: 200% 0;
     }
   }
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes soft-pulse {
+    0%,
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+    50% {
+      transform: scale(1.06);
+      opacity: 0.75;
+    }
+  }
+}
+
+html {
+  color-scheme: dark;
 }
 
 html,
@@ -111,29 +186,95 @@ body {
   --orange-tint: #3a2504;
   --red: #f26d6d;
   --red-tint: #4a1214;
-  --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.35);
-  --shadow-overlay: 0 8px 40px rgba(0, 0, 0, 0.6);
+  /* Warm-tinted elevation — shadows carry the darkroom brown (12,7,2),
+     never pure black. Retuned from rgba(0,0,0,…) for cohesion. */
+  --shadow-btn: 0 1px 2px rgba(12, 7, 2, 0.5);
+  --shadow-card: 0 1px 2px rgba(12, 7, 2, 0.4), 0 4px 16px rgba(12, 7, 2, 0.4);
+  --shadow-overlay: 0 2px 8px rgba(12, 7, 2, 0.4), 0 8px 40px rgba(12, 7, 2, 0.65);
+
+  /* Layered elevation scale — contact → mid → ambient layers read as real
+     depth under safelight. Consume as `shadow-elev-1 … shadow-elev-5`. */
+  --elev-1: 0 1px 2px rgba(12, 7, 2, 0.5);
+  --elev-2:
+    0 1px 2px rgba(12, 7, 2, 0.45), 0 2px 8px rgba(12, 7, 2, 0.35),
+    0 6px 16px rgba(12, 7, 2, 0.22);
+  --elev-3: 0 2px 4px rgba(12, 7, 2, 0.4), 0 8px 24px rgba(12, 7, 2, 0.38);
+  --elev-4: 0 4px 8px rgba(12, 7, 2, 0.42), 0 16px 40px rgba(12, 7, 2, 0.5);
+  --elev-5: 0 8px 16px rgba(12, 7, 2, 0.45), 0 28px 72px rgba(12, 7, 2, 0.6);
+  /* Amber bloom for selected / active surfaces — consume as `shadow-glow`. */
+  --glow-accent:
+    0 0 0 1px rgba(245, 158, 27, 0.14), 0 0 16px rgba(245, 158, 27, 0.1),
+    0 0 32px rgba(245, 158, 27, 0.06);
+
+  /* Motion durations — the studio's tempo, retunable from one place
+     (consumed by the --animate-* tokens above). */
+  --motion-instant: 90ms;
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --motion-slow: 420ms;
+  --motion-deliberate: 680ms;
+
+  /* Native control tinting — caret, checkboxes, progress bars pick up safelight. */
+  accent-color: var(--color-safelight-500);
+  caret-color: var(--color-safelight-500);
+
+  /* Focus treatment — one ring for the whole studio (see :focus-visible below). */
+  --focus-ring-color: var(--color-safelight-500);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-glow:
+    0 0 0 4px rgba(245, 158, 27, 0.18), 0 0 14px rgba(245, 158, 27, 0.22);
+
+  /* Grain intensity knob for the .grain overlay. */
+  --grain-opacity: 0.042;
 }
 
 ::selection {
-  background: var(--color-safelight-500);
+  background: var(--color-safelight-400);
   color: var(--color-ink-950);
 }
 
-/* Film grain overlay */
+/* Hand-written component classes live in the components layer so Tailwind
+   utilities (text-safelight-400 on .tc, [scrollbar-width:none], …) win the
+   cascade — unlayered rules would silently beat every utility. */
+@layer components {
+/* Film grain overlay — fine 35mm texture; a tighter tile with a third noise
+   octave reads as silver-halide rather than static. Tune with --grain-opacity. */
 .grain {
   position: fixed;
   inset: 0;
   z-index: 50;
   pointer-events: none;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 240px 240px;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.08' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 168px 168px;
   mix-blend-mode: overlay;
 }
 
-/* Vignette for the canvas area */
+/* Subtle atmospheric studio glow for the screening canvas */
+.vignette {
+  background-image: radial-gradient(
+    ellipse 70% 50% at 50% 0%,
+    rgba(245, 158, 27, 0.045),
+    transparent 70%
+  );
+}
+/* Second pass, painted under content: faint safelight spill pooling at the
+   bottom gate + soft falloff at the side rails, like light around a print. */
+.vignette::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 40% at 50% 108%, rgba(245, 158, 27, 0.035), transparent 70%),
+    linear-gradient(
+      to right,
+      rgba(10, 9, 8, 0.35),
+      transparent 8% 92%,
+      rgba(10, 9, 8, 0.35)
+    );
+}
 .vignette::after {
   content: "";
   position: absolute;
@@ -141,12 +282,15 @@ body {
   pointer-events: none;
   background: radial-gradient(
     ellipse at center,
-    transparent 55%,
-    rgba(4, 3, 2, 0.55) 100%
+    transparent 62%,
+    rgba(4, 3, 2, 0.42) 100%
   );
 }
+} /* @layer components */
 
-/* Slim warm scrollbars */
+/* Slim warm scrollbars — base-layer defaults, so per-element utilities
+   like [scrollbar-width:none] can opt out. */
+@layer base {
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--color-ink-600) transparent;
@@ -157,16 +301,30 @@ body {
 }
 *::-webkit-scrollbar-thumb {
   background: var(--color-ink-600);
-  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--radius-chip);
 }
 *::-webkit-scrollbar-thumb:hover {
   background: var(--color-safelight-600);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:active {
+  background: var(--color-safelight-500);
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 *::-webkit-scrollbar-track {
   background: transparent;
 }
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+} /* @layer base */
 
 /* Timecode-style label */
+@layer components {
 .tc {
   font-family: var(--font-mono);
   font-size: 0.65rem;
@@ -185,8 +343,70 @@ body {
   background-size: 22px 6px;
   background-repeat: repeat-x;
 }
+} /* @layer components */
 
 /* Disabled video controls tint */
 video::-webkit-media-controls-panel {
   background-image: linear-gradient(transparent, rgba(10, 9, 8, 0.8));
+}
+
+/* ————————————————————————————————————————————————————————————
+   Focus visibility — one amber ring for the whole studio.
+   Keyboard-only (:focus-visible), 2px safelight outline with a soft bloom.
+   Declared in @layer base: unlayered rules beat every Tailwind layer
+   regardless of specificity, which silently killed the tighter
+   focus-visible:* overrides on specific controls — from base, any
+   focus-visible:outline-none / focus-visible:ring-* utility wins. The
+   :where() wrapper keeps the rule itself at zero specificity so it fills
+   the gaps without out-competing other base-layer styles. (The glow shadow
+   still yields to shadow utilities — override both together if a composite
+   widget manages its own.)
+   ———————————————————————————————————————————————————————————— */
+@layer base {
+:where(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex],
+    [role="button"],
+    [role="tab"],
+    [role="option"],
+    [role="menuitem"]
+  ):focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: var(--focus-ring-glow);
+}
+} /* @layer base */
+
+/* Opt-in variant for composite widgets / roving-tabindex containers that
+   need the exact same ring on demand. Layered like the other component
+   classes so per-element utility overrides stay available. */
+@layer components {
+.focus-ring:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: var(--focus-ring-glow);
+}
+}
+
+/* ————————————————————————————————————————————————————————————
+   Reduced motion — respect the projectionist's preference.
+   Kill transitions and animation playback app-wide; `both`-filled entrances
+   land instantly on their end state so nothing is stranded invisible.
+   ———————————————————————————————————————————————————————————— */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-timing-function: linear !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
 }

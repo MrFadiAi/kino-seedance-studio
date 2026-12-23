@@ -104,6 +104,10 @@ export interface VideoJob {
   posterFailed?: boolean;
   /** Real rendered duration in seconds (probed at completion). */
   durationSec?: number;
+  /** Actual USD charged by the generation provider (when reported). */
+  costUsd?: number;
+  /** Wall-clock render duration in ms (createdAt → completedAt). */
+  renderMs?: number;
   error?: string;
   createdAt: number;
   completedAt?: number;
@@ -148,6 +152,85 @@ export interface EditProject {
   texts: EditText[];
 }
 
+// ── Rental tours (property pivot) ───────────────────────────────────────────
+
+export type RoomType =
+  | "living"
+  | "bedroom"
+  | "kitchen"
+  | "bath"
+  | "dining"
+  | "hallway"
+  | "exterior"
+  | "other";
+
+/** One physical room of the listed property, anchored to one or more photos. */
+export interface Room {
+  id: string;
+  label: string;
+  type: RoomType;
+  /** MediaAsset ids (references only — no data URLs). */
+  photoAssetIds: string[];
+  /** Driving image for the room's shot. */
+  anchorAssetId?: string;
+  dimensions?: { widthM: number; depthM: number; wallHeightM?: number };
+  /** Floorplan placement in meters (director-assigned, adjacency-consistent). */
+  layout?: { x: number; z: number; w: number; d: number };
+  notes?: string;
+}
+
+export type ShotType = "walkthrough" | "reveal" | "detail" | "exterior-establishing";
+
+export type TourShotStatus =
+  | "planned"
+  | "submitting"
+  | "queued"
+  | "rendering"
+  | "completed"
+  | "failed"
+  | "skipped";
+
+/** One planned tour shot; mirrors its VideoJob once queued. */
+export interface TourShot {
+  id: string;
+  roomId: string;
+  order: number;
+  shotType: ShotType;
+  prompt: string;
+  durationSec: number;
+  atlasModel: string;
+  resolution: string;
+  /** Links to the VideoJob once queued. */
+  jobId?: string;
+  status: TourShotStatus;
+  costUsd?: number;
+  renderMs?: number;
+  error?: string;
+}
+
+/** One active plan per workspace (v1) — regenerating replaces it. */
+export interface TourPlan {
+  id: string;
+  title: string;
+  style: "real-estate" | "luxury" | "airbnb-cozy";
+  shots: TourShot[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Stylized 3D floorplan produced by the sculta subprocess. */
+export interface PropertyModel3d {
+  id: string;
+  glbUrl: string;
+  renders: string[];
+  script: string;
+  log?: string;
+  hotspots: { id: string; label: string; position: [number, number, number] }[];
+  style: string;
+  durationMs?: number;
+  createdAt: number;
+}
+
 export interface Workspace {
   id: string;
   name: string;
@@ -161,6 +244,12 @@ export interface Workspace {
   folders: string[];
   /** The CapCut-style edit project for this workspace. */
   editProject: EditProject;
+  /** Rooms of the listed property. */
+  rooms: Room[];
+  /** The active director-planned tour (one per workspace in v1). */
+  tour: TourPlan | null;
+  /** The stylized 3D floorplan model, once built. */
+  model3d: PropertyModel3d | null;
 }
 
 /** User-supplied keys/settings (localStorage) — env vars take precedence. */
@@ -181,8 +270,20 @@ export interface StudioSettings {
   videoDuration: string;
   /** Default resolution ("auto" | 480p | 720p | 720p-esr | … ). */
   videoResolution: string;
+  /** Generate video with audio (false = silent by default). */
+  videoAudio: boolean;
   /** Auto-run vision QA on every completed take (via the chat agent). */
   autoQA: boolean;
+  /**
+   * Dry-run mode: generation requests are fully validated but the provider
+   * call is skipped and mocked locally — nothing is ever billed.
+   */
+  dryRun: boolean;
+  /**
+   * Last concrete video model ids the user picked, most recent first
+   * (drives the model picker's Recent rail; "auto"/"muapi" never tracked).
+   */
+  recentVideoModels?: string[];
 }
 
 export interface HealthReport {
@@ -190,4 +291,6 @@ export interface HealthReport {
   agent: boolean;
   atlas: boolean;
   model: string;
+  /** sculta CLI readiness (F3 fold-in) — false until `npx -y sculta-3d` verifies. */
+  sculta?: boolean;
 }

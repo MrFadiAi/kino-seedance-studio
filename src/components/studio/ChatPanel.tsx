@@ -1,8 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
+import {
+  Aperture,
+  AudioLines,
+  Clapperboard,
+  DoorOpen,
+  FileImage,
+  Sparkles,
+  TriangleAlert,
+  Video as VideoIcon,
+  ArrowDown,
+  ArrowUpRight,
+  type LucideIcon,
+} from "lucide-react";
 import { activeWorkspaceSelector, settingsHeaders, useStudio } from "@/lib/store";
 import { compressImage, friendlyError } from "@/lib/utils";
 import { requestNotifyPermission, onAutoQA } from "@/lib/notify";
@@ -28,6 +41,7 @@ export interface PendingAttach {
   dataUrl?: string;
   status: "uploading" | "ready" | "failed";
   error?: string;
+  size?: number;
 }
 
 const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
@@ -47,6 +61,7 @@ export function ChatPanel() {
   const [chatError, setChatError] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [showJump, setShowJump] = useState(false);
   const [chatWidth, setChatWidth] = useState(loadChatWidth);
   const dragWidth = useRef(chatWidth);
   useEffect(() => {
@@ -112,6 +127,31 @@ export function ChatPanel() {
                 requestId: j.requestId,
                 provider: j.provider,
               })),
+            rooms: ctxRef.current?.rooms
+              .slice(0, 40)
+              .map((r) => ({
+                id: r.id,
+                label: r.label,
+                type: r.type,
+                photoCount: r.photoAssetIds.length,
+                anchorAssetId: r.anchorAssetId,
+                notes: r.notes,
+              })),
+            tour: ctxRef.current?.tour
+              ? {
+                  id: ctxRef.current.tour.id,
+                  title: ctxRef.current.tour.title,
+                  style: ctxRef.current.tour.style,
+                  shots: ctxRef.current.tour.shots.map((s) => ({
+                    id: s.id,
+                    roomId: s.roomId,
+                    order: s.order,
+                    shotType: s.shotType,
+                    status: s.status,
+                    jobId: s.jobId,
+                  })),
+                }
+              : undefined,
           },
         }),
       }),
@@ -210,6 +250,10 @@ export function ChatPanel() {
         const input = (p.input ?? {}) as Record<string, unknown>;
         const provider = output.provider ?? "muapi";
         const isAtlas = provider === "atlas";
+        const atlasP =
+          isAtlas && input.params && typeof input.params === "object"
+            ? (input.params as Record<string, unknown>)
+            : undefined;
         addJob({
           id: output.jobId,
           workspaceId: workspace.id,
@@ -218,15 +262,18 @@ export function ChatPanel() {
           provider,
           route: isAtlas ? "atlas-video" : ((output.route ?? input.route ?? "text-to-video") as RouteKind),
           atlasModel: isAtlas ? String(input.model ?? "") : undefined,
-          atlasParams: isAtlas && input.params && typeof input.params === "object"
-            ? (input.params as Record<string, unknown>)
-            : undefined,
+          atlasParams: atlasP,
           prompt: String(input.prompt ?? ""),
           params: {
-            aspectRatio: (input.aspectRatio ?? "16:9") as never,
-            duration: Number(input.duration ?? 5),
-            resolution: (input.resolution ?? "480p") as never,
-            seed: typeof input.seed === "number" ? input.seed : undefined,
+            aspectRatio: (atlasP?.aspect_ratio ?? input.aspectRatio ?? "16:9") as never,
+            duration: Number(atlasP?.duration ?? input.duration ?? 5),
+            resolution: (atlasP?.resolution ?? input.resolution ?? "480p") as never,
+            seed:
+              typeof atlasP?.seed === "number"
+                ? atlasP.seed
+                : typeof input.seed === "number"
+                  ? input.seed
+                  : undefined,
             variant: (input.variant ?? "standard") as never,
           },
           inputs: output.inputs ?? {
@@ -383,7 +430,7 @@ export function ChatPanel() {
         });
         setPending((prev) => [
           ...prev,
-          { assetId: asset.id, kind, name: file.name, dataUrl, status: "uploading" },
+          { assetId: asset.id, kind, name: file.name, dataUrl, status: "uploading", size: file.size },
         ]);
 
         void (async () => {
@@ -482,27 +529,65 @@ export function ChatPanel() {
       >
         <div className="h-full w-full rounded-full transition-colors group-hover:bg-safelight-600/50" />
       </div>
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
-        {chat.messages.length === 0 ? <EmptyState onPick={setInput} /> : null}
-        {chat.messages.map((message: ChatThreadMessage) => (
-          <MessageBubble key={message.id} message={message} />
-        ))}
-        {(chat.status === "submitted" || chat.status === "streaming") && (
-          <div className="px-1 py-2">
-            <LoadingState label="directing" variant="Drive" />
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={scrollRef}
+          onScroll={() => {
+            const el = scrollRef.current;
+            if (!el) return;
+            setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > 160);
+          }}
+          className="h-full overflow-y-auto px-3 py-4"
+        >
+          {/* Capped reading measure — keeps lines comfortable on wide rails */}
+          <div className="mx-auto flex w-full max-w-[560px] flex-col">
+            {chat.messages.length === 0 ? <EmptyState onPick={setInput} /> : null}
+            {chat.messages.map((message: ChatThreadMessage) => (
+              <Fragment key={message.id}>
+                <MessageBubble message={message} />
+                {message.role === "user" ? <AttachmentFooter message={message} /> : null}
+              </Fragment>
+            ))}
+            {(chat.status === "submitted" || chat.status === "streaming") && (
+              <div className="mb-4 flex animate-fade-up items-start gap-2">
+                <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-safelight-500/40 bg-safelight-500/10 font-display text-[10px] italic text-safelight-300">
+                  K
+                </span>
+                <div className="rounded-xl border border-ink-700/70 bg-ink-850/60 px-3 py-2 shadow-btn">
+                  <LoadingState label="directing" variant="Drive" />
+                </div>
+              </div>
+            )}
+            {chat.status === "ready" && chat.messages.length > 0 && (
+              <FollowUps
+                lastMessage={chat.messages[chat.messages.length - 1]}
+                workspaceId={workspace.id}
+                onPick={setInput}
+              />
+            )}
+            {chat.status === "error" && (
+              <div className="mx-1 my-2 flex items-start gap-2 rounded-lg border border-rec-500/40 bg-rec-900/30 px-3 py-2.5 text-xs leading-relaxed text-rec-400">
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                <span>{chatError ?? "The stream ended with an error. Try sending again."}</span>
+              </div>
+            )}
           </div>
-        )}
-        {chat.status === "ready" && chat.messages.length > 0 && (
-          <FollowUps
-            lastMessage={chat.messages[chat.messages.length - 1]}
-            workspaceId={workspace.id}
-            onPick={setInput}
-          />
-        )}
-        {chat.status === "error" && (
-          <div className="mx-1 my-2 rounded border border-rec-500/40 bg-rec-900/30 px-3 py-2 text-xs leading-relaxed text-rec-400">
-            {chatError ?? "The stream ended with an error. Try sending again."}
-          </div>
+        </div>
+        {showJump && (
+          <button
+            type="button"
+            aria-label="Jump to latest message"
+            onClick={() =>
+              scrollRef.current?.scrollTo({
+                top: scrollRef.current.scrollHeight,
+                behavior: "smooth",
+              })
+            }
+            className="absolute bottom-3 left-1/2 z-10 flex h-7 -translate-x-1/2 animate-fade-up items-center gap-1.5 rounded-full border border-line bg-surface/95 px-3 text-[11px] font-medium text-ink-2 shadow-card backdrop-blur transition-colors duration-150 hover:border-safelight-500/50 hover:text-safelight-300"
+          >
+            <ArrowDown className="size-3" />
+            latest
+          </button>
         )}
       </div>
       <ModelBar />
@@ -522,36 +607,111 @@ export function ChatPanel() {
 }
 
 function EmptyState({ onPick }: { onPick: (text: string) => void }) {
-  const suggestions = [
-    "A 10s perfume spot: amber glass, backlight, slow push-in",
-    "Storyboard a 30s car chase in the rain, then generate shot 1",
-    "Turn this image into a living portrait (I'll attach it)",
-    "Establishing shot: Tokyo alley at dusk, steam, neon reflections",
+  const suggestions: { title: string; text: string; icon: LucideIcon }[] = [
+    {
+      title: "Space walkthrough",
+      text: "Create a stabilized, realistic walkthrough of the attached room photos",
+      icon: DoorOpen,
+    },
+    {
+      title: "Product spot",
+      text: "A 6s perfume spot: amber glass, warm backlight, slow stabilized push-in",
+      icon: Sparkles,
+    },
+    {
+      title: "Living photograph",
+      text: "Bring this attached photo to life with subtle natural motion and light",
+      icon: Aperture,
+    },
+    {
+      title: "Atmospheric establishing shot",
+      text: "Establishing shot: quiet Tokyo alley at dusk, steam, soft neon reflections",
+      icon: Clapperboard,
+    },
   ];
   return (
-    <div className="flex flex-col items-center gap-4 px-2 py-8 text-center">
-      <div className="flex size-12 items-center justify-center rounded-full border border-ink-600">
-        <span className="font-display text-xl italic text-safelight-400">K</span>
+    <div className="flex flex-col items-center gap-5 px-3 py-10 text-center">
+      <div className="flex flex-col items-center gap-3">
+        <div className="flex size-13 items-center justify-center rounded-2xl border border-safelight-500/30 bg-gradient-to-b from-safelight-500/15 to-transparent shadow-[0_0_32px_-10px_var(--color-safelight-500)]">
+          <span className="font-display text-[26px] italic text-safelight-300">K</span>
+        </div>
+        <div className="sprockets h-1.5 w-20 opacity-50" aria-hidden />
       </div>
-      <div>
-        <h3 className="font-display text-xl italic text-bone-100">Your director.</h3>
-        <p className="mt-1 text-xs leading-relaxed text-bone-500">
-          Brief me like a producer. I craft the cinematic prompt, call Seedance
-          2.5, and the footage develops on your canvas.
+      <div className="max-w-xs">
+        <p className="tc mb-1.5 opacity-70">production chat</p>
+        <h3 className="font-display text-2xl italic text-bone-50">Your AI Director</h3>
+        <p className="mt-1.5 text-xs leading-relaxed text-bone-400">
+          Attach room photos or describe a scene. Pick your model, length, and quality
+          below to preview the exact cost before generating.
         </p>
       </div>
-      <div className="flex flex-col gap-1.5">
+      <div className="grid w-full gap-2">
         {suggestions.map((s) => (
           <button
-            key={s}
+            key={s.title}
             type="button"
-            onClick={() => onPick(s)}
-            className="rounded-md border border-ink-700 bg-ink-850 px-3 py-2 text-left text-xs text-bone-300 transition-colors hover:border-safelight-600 hover:text-bone-50"
+            onClick={() => onPick(s.text)}
+            className="group flex items-center gap-2.5 rounded-xl border border-ink-700/90 bg-ink-850/70 px-3 py-2.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-safelight-500/50 hover:bg-ink-800 hover:shadow-[0_10px_24px_-14px_rgba(0,0,0,0.9),0_0_0_1px_rgba(245,158,27,0.12)] active:translate-y-0 active:scale-[0.98]"
           >
-            {s}
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-ink-700 bg-ink-800 text-bone-400 transition-colors duration-200 group-hover:border-safelight-500/40 group-hover:bg-safelight-500/10 group-hover:text-safelight-300">
+              <s.icon className="size-3.5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs font-medium text-bone-100 transition-colors group-hover:text-safelight-300">
+                {s.title}
+              </span>
+              <span className="mt-0.5 block line-clamp-1 text-[11.5px] text-bone-500">
+                {s.text}
+              </span>
+            </span>
+            <ArrowUpRight
+              className="size-3.5 shrink-0 -translate-x-0.5 text-safelight-500/0 transition-all duration-200 group-hover:translate-x-0 group-hover:text-safelight-500/80"
+              aria-hidden
+            />
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Quiet chip row under user messages naming every attached asset (incl.
+ * video/audio, which the bubble itself can't render). Parses the
+ * `[attached assets: …]` footer appended at send time. */
+const ATTACH_FOOTER_RE = /\[attached assets: ([\s\S]*?)\]\s*$/i;
+const ATTACH_ENTRY_RE = /asset:\S+ \((\w+), ([^)]+)\)/g;
+
+function AttachmentFooter({ message }: { message: ChatThreadMessage }) {
+  const entries: { kind: string; name: string }[] = [];
+  for (const part of message.parts) {
+    if (part.type !== "text") continue;
+    const m = part.text.match(ATTACH_FOOTER_RE);
+    if (!m) continue;
+    for (const em of m[1].matchAll(ATTACH_ENTRY_RE)) {
+      entries.push({ kind: em[1], name: em[2].trim() });
+    }
+  }
+  if (!entries.length) return null;
+  const icons: Record<string, LucideIcon> = {
+    image: FileImage,
+    video: VideoIcon,
+    audio: AudioLines,
+  };
+  return (
+    <div className="-mt-2.5 mb-4 flex flex-wrap justify-end gap-1 pr-1">
+      {entries.map(({ kind, name }, i) => {
+        const Icon = icons[kind] ?? FileImage;
+        return (
+          <span
+            key={`${name}-${i}`}
+            title={name}
+            className="inline-flex max-w-full items-center gap-1 rounded-md border border-ink-700/70 bg-ink-850/80 px-1.5 py-0.5 text-[10px] text-bone-500"
+          >
+            <Icon className="size-3 shrink-0 text-bone-600" aria-hidden />
+            <span className="max-w-40 truncate">{name}</span>
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -592,15 +752,15 @@ function FollowUps({
     "Refine the latest shot with an edit pass",
   ];
   return (
-    <div className="mt-1 mb-2 animate-fade-up">
+    <div className="mb-2 mt-1 animate-fade-up">
       <p className="tc mb-1.5">follow-ups</p>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%_-_12px),transparent)]">
         {options.map((o, i) => (
           <button
             key={o}
             type="button"
             onClick={() => onPick(o)}
-            className="inline-flex h-7 items-center rounded-chip bg-surface px-2 text-[11.5px] text-ink shadow-btn transition-colors duration-100 hover:bg-hover"
+            className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-chip border border-line bg-surface px-2.5 text-[11.5px] text-ink-2 shadow-btn transition-all duration-150 hover:border-safelight-500/50 hover:bg-hover hover:text-safelight-300 active:scale-[0.95]"
             style={{ animation: `pop-in 250ms cubic-bezier(0.23,1,0.32,1) ${i * 80}ms both` }}
           >
             {o}

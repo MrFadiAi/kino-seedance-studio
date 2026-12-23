@@ -11,7 +11,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "No Atlas Cloud key configured." }, { status: 503 });
   }
   try {
-    const balance = await atlasBalance(key);
+    const fresh = new URL(req.url).searchParams.get("fresh") === "1";
+    const balance = await atlasBalance(key, fresh);
     return NextResponse.json(balance);
   } catch (err) {
     const status = err instanceof AtlasError && err.status >= 400 ? err.status : 502;

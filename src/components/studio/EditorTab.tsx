@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { activeWorkspaceSelector, useStudio } from "@/lib/store";
 import { freshJobUrl } from "@/lib/jobs";
-import { cn, timecode } from "@/lib/utils";
+import { cn, playableMediaUrl, timecode } from "@/lib/utils";
 import { EditTimeline } from "@/components/studio/EditTimeline";
 import type { VideoJob } from "@/lib/types";
 
@@ -190,8 +190,9 @@ export function EditorTab() {
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !activeClip || !playing) return;
-    if (!v.src.endsWith(activeClip.videoUrl)) {
-      v.src = activeClip.videoUrl;
+    const targetSrc = playableMediaUrl(activeClip.videoUrl) ?? activeClip.videoUrl;
+    if (!v.src.endsWith(targetSrc)) {
+      v.src = targetSrc;
       v.currentTime = activeClip.start + (playPos - starts[activeIndex]);
     }
     void v.play().catch(() => undefined);
@@ -218,7 +219,8 @@ export function EditorTab() {
     setPlayPos(clamped);
     const v = videoRef.current;
     if (v && activeClip) {
-      if (!v.src.endsWith(activeClip.videoUrl)) v.src = activeClip.videoUrl;
+      const targetSrc = playableMediaUrl(activeClip.videoUrl) ?? activeClip.videoUrl;
+      if (!v.src.endsWith(targetSrc)) v.src = targetSrc;
       v.currentTime = activeClip.start + (clamped - starts[activeIndex]);
     }
   }
@@ -230,9 +232,12 @@ export function EditorTab() {
       v.pause();
       setPlaying(false);
     } else {
-      if (activeClip && !v.src.endsWith(activeClip.videoUrl)) {
-        v.src = activeClip.videoUrl;
-        v.currentTime = activeClip.start + (playPos - starts[activeIndex]);
+      if (activeClip) {
+        const targetSrc = playableMediaUrl(activeClip.videoUrl) ?? activeClip.videoUrl;
+        if (!v.src.endsWith(targetSrc)) {
+          v.src = targetSrc;
+          v.currentTime = activeClip.start + (playPos - starts[activeIndex]);
+        }
       }
       setPlaying(true);
     }
@@ -247,7 +252,7 @@ export function EditorTab() {
       probe.preload = "metadata";
       probe.onloadedmetadata = () => resolve(probe.duration || 6);
       probe.onerror = () => resolve(6);
-      probe.src = url;
+      probe.src = playableMediaUrl(url) ?? url;
     });
     pushHistory();
     addEditClip(workspace.id, {
@@ -369,38 +374,48 @@ export function EditorTab() {
       <div className="flex min-h-0 flex-1">
         {/* Media bin */}
         <aside
-          className="flex shrink-0 flex-col overflow-hidden rounded-lg border border-ink-700 bg-ink-900"
+          className="flex shrink-0 flex-col overflow-hidden rounded-lg border border-line bg-ink-900"
           style={{ width: layout.bin }}
         >
-          <div className="flex items-center gap-1.5 border-b border-ink-700 px-3 py-2">
-            <Clapperboard className="size-3.5 text-safelight-500" />
-            <span className="tc text-bone-300">takes</span>
-            <span className="tc ml-auto text-bone-600">{mediaBin.length}</span>
+          <div className="flex items-center gap-1.5 border-b border-line bg-surface px-3 py-2">
+            <Clapperboard className="size-3.5 text-safelight-400" />
+            <span className="tc">takes</span>
+            <span className="tc ml-auto rounded bg-inset px-1.5 py-0.5 tabular-nums text-ink-3">
+              {mediaBin.length}
+            </span>
           </div>
           <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
             {mediaBin.length === 0 && (
-              <p className="px-1 py-4 text-center text-xs leading-relaxed text-bone-600">
-                No finished takes yet. Generate in the Studio tab first.
-              </p>
+              <div className="rounded-md border border-dashed border-line px-2 py-4 text-center">
+                <p className="tc text-ink-3">bin empty</p>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-bone-500">
+                  No finished takes yet. Generate in the Studio tab first.
+                </p>
+              </div>
             )}
             {mediaBin.map((job) => (
               <button
                 key={job.id}
                 type="button"
                 onClick={() => void addFromBin(job)}
-                className="group flex w-full items-center gap-2 rounded-md border border-ink-700 bg-ink-850 p-1.5 text-left transition-colors hover:border-safelight-600"
+                className="group flex w-full items-center gap-2 rounded-md border border-line-strong bg-inset p-1.5 text-left transition-colors hover:border-safelight-600/70 hover:bg-hover"
               >
                 {job.posterUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={job.posterUrl} alt="" className="h-9 w-16 shrink-0 rounded object-cover" />
+                  <img src={job.posterUrl} alt="" className="h-9 w-16 shrink-0 rounded border border-line object-cover" />
                 ) : (
-                  <video src={job.videoUrl} muted preload="metadata" className="h-9 w-16 shrink-0 rounded object-cover" />
+                  <video src={playableMediaUrl(job.videoUrl)} muted preload="metadata" className="h-9 w-16 shrink-0 rounded border border-line object-cover" />
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] text-bone-200">{job.prompt.slice(0, 40) || job.route}</span>
-                  <span className="tc text-bone-600">{job.params.resolution} · {job.route}</span>
+                  <span className="block truncate text-[11px] text-bone-100">{job.prompt.slice(0, 40) || job.route}</span>
+                  <span className="block truncate font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-3">
+                    {job.params.resolution} · {job.route}
+                  </span>
                 </span>
-                <Plus className="size-3.5 shrink-0 text-bone-600 group-hover:text-safelight-400" />
+                <span className="shrink-0 font-mono text-[10px] tabular-nums text-ink-3">
+                  {Math.round(job.durationSec ?? job.params.duration)}s
+                </span>
+                <Plus className="size-3.5 shrink-0 text-ink-3 transition-colors group-hover:text-safelight-400" />
               </button>
             ))}
           </div>
@@ -414,27 +429,30 @@ export function EditorTab() {
         />
 
         {/* Preview */}
-        <section className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-lg border border-ink-700 bg-ink-950">
+        <section className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-lg border border-line bg-ink-950">
           <video
             ref={videoRef}
             playsInline
-            className="max-h-full max-w-full flex-1 rounded-md border border-ink-700 bg-black object-contain"
+            className="max-h-full max-w-full flex-1 rounded-md border border-line bg-black object-contain"
             onEnded={() => {
               // clip ended inside sequential play — the rAF loop advances pos
             }}
           />
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 pb-1">
+            <span className="tc hidden tabular-nums text-ink-3 md:inline">
+              {activeClip ? `clip ${activeIndex + 1}/${clips.length}` : "no clips"}
+            </span>
             <button
               type="button"
               onClick={togglePlay}
               disabled={clips.length === 0}
-              className="rounded-full bg-safelight-500 p-2.5 text-ink-950 transition-colors hover:bg-safelight-400 disabled:opacity-40"
+              className="grid size-9 place-items-center rounded-full bg-safelight-500 text-ink-950 shadow-[0_0_14px_rgba(245,158,27,0.3)] transition-colors hover:bg-safelight-400 disabled:opacity-40 disabled:shadow-none"
               aria-label={playing ? "Pause" : "Play"}
             >
               {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
             </button>
-            <span className="tc tabular-nums text-bone-400">
-              {timecode(playPos)} / {timecode(totalDuration)}
+            <span className="rounded-md border border-line-strong bg-inset px-2 py-1 font-mono text-xs tabular-nums text-bone-100">
+              {timecode(playPos)} <span className="text-ink-3">/ {timecode(totalDuration)}</span>
             </span>
           </div>
         </section>
@@ -448,43 +466,49 @@ export function EditorTab() {
 
         {/* Inspector */}
         <aside
-          className="flex shrink-0 flex-col gap-3 overflow-y-auto rounded-lg border border-ink-700 bg-ink-900 p-3"
+          className="flex shrink-0 flex-col divide-y divide-line overflow-y-auto rounded-lg border border-line bg-ink-900 p-3"
           style={{ width: layout.inspector }}
         >
           {/* Selected clip */}
-          <div className="space-y-1.5">
-            <h3 className="tc flex items-center gap-1.5 text-safelight-500">
+          <div className="space-y-1.5 pb-3">
+            <h3 className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-safelight-400">
               <Scissors className="size-3" /> clip
             </h3>
             {selectedClip ? (
-              <div className="space-y-1.5 rounded-md border border-ink-700 bg-ink-850 p-2">
-                <p className="truncate text-xs text-bone-200">{selectedClip.name}</p>
-                <div className="flex items-center gap-1">
-                  <span className="tc w-8 text-bone-600">in</span>
-                  <button type="button" className="rounded border border-ink-600 px-1.5 text-xs text-bone-300 hover:border-safelight-600" onClick={() => trimEditClip(workspace.id, selectedClip.id, selectedClip.start - 0.1, selectedClip.end)}>−</button>
-                  <span className="tc flex-1 text-center tabular-nums text-bone-300">{selectedClip.start.toFixed(2)}s</span>
-                  <button type="button" className="rounded border border-ink-600 px-1.5 text-xs text-bone-300 hover:border-safelight-600" onClick={() => trimEditClip(workspace.id, selectedClip.id, selectedClip.start + 0.1, selectedClip.end)}>+</button>
+              <div className="space-y-1.5 rounded-md border border-line-strong bg-inset p-2">
+                <p className="truncate text-xs text-bone-100">{selectedClip.name}</p>
+                <div className="flex items-center gap-1.5">
+                  <span className="tc w-8 shrink-0 text-ink-3">in</span>
+                  <div className="flex flex-1 items-center overflow-hidden rounded-md border border-line-strong bg-ink-950/60">
+                    <button type="button" aria-label="Trim in earlier" className="grid h-7 w-7 shrink-0 place-items-center text-sm text-ink-2 transition-colors hover:bg-hover-2 hover:text-safelight-300" onClick={() => trimEditClip(workspace.id, selectedClip.id, selectedClip.start - 0.1, selectedClip.end)}>−</button>
+                    <span className="flex-1 text-center font-mono text-xs tabular-nums text-bone-100">{selectedClip.start.toFixed(2)}s</span>
+                    <button type="button" aria-label="Trim in later" className="grid h-7 w-7 shrink-0 place-items-center text-sm text-ink-2 transition-colors hover:bg-hover-2 hover:text-safelight-300" onClick={() => trimEditClip(workspace.id, selectedClip.id, selectedClip.start + 0.1, selectedClip.end)}>+</button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  <span className="tc w-8 text-bone-600">out</span>
-                  <button type="button" className="rounded border border-ink-600 px-1.5 text-xs text-bone-300 hover:border-safelight-600" onClick={() => trimEditClip(workspace.id, selectedClip.id, selectedClip.start, selectedClip.end - 0.1)}>−</button>
-                  <span className="tc flex-1 text-center tabular-nums text-bone-300">{selectedClip.end.toFixed(2)}s</span>
-                  <button type="button" className="rounded border border-ink-600 px-1.5 text-xs text-bone-300 hover:border-safelight-600" onClick={() => trimEditClip(workspace.id, selectedClip.id, selectedClip.start, selectedClip.end + 0.1)}>+</button>
+                <div className="flex items-center gap-1.5">
+                  <span className="tc w-8 shrink-0 text-ink-3">out</span>
+                  <div className="flex flex-1 items-center overflow-hidden rounded-md border border-line-strong bg-ink-950/60">
+                    <button type="button" aria-label="Trim out earlier" className="grid h-7 w-7 shrink-0 place-items-center text-sm text-ink-2 transition-colors hover:bg-hover-2 hover:text-safelight-300" onClick={() => trimEditClip(workspace.id, selectedClip.id, selectedClip.start, selectedClip.end - 0.1)}>−</button>
+                    <span className="flex-1 text-center font-mono text-xs tabular-nums text-bone-100">{selectedClip.end.toFixed(2)}s</span>
+                    <button type="button" aria-label="Trim out later" className="grid h-7 w-7 shrink-0 place-items-center text-sm text-ink-2 transition-colors hover:bg-hover-2 hover:text-safelight-300" onClick={() => trimEditClip(workspace.id, selectedClip.id, selectedClip.start, selectedClip.end + 0.1)}>+</button>
+                  </div>
                 </div>
-                <p className="tc text-bone-600">len {(selectedClip.end - selectedClip.start).toFixed(2)}s — or drag the clip edges on the timeline</p>
+                <p className="tc text-ink-3">len {(selectedClip.end - selectedClip.start).toFixed(2)}s — or drag the clip edges on the timeline</p>
               </div>
             ) : (
-              <p className="tc text-bone-600">select a clip on the timeline</p>
+              <p className="tc text-ink-3">select a clip on the timeline</p>
             )}
           </div>
 
           {/* Transition */}
-          <div className="space-y-1.5">
-            <h3 className="tc text-safelight-500">transition</h3>
+          <div className="space-y-1.5 py-3">
+            <h3 className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-safelight-400">
+              transition
+            </h3>
             <select
               value={transition === "crossfade" ? "fade" : transition}
               onChange={(e) => setEditTransition(workspace.id, e.target.value, transitionDuration)}
-              className="w-full rounded border border-ink-600 bg-ink-850 px-2 py-1 text-xs text-bone-200 focus:border-safelight-600 focus:outline-none"
+              className="h-7 w-full rounded-md border border-line-strong bg-inset px-2 text-xs text-bone-100 focus:border-safelight-600 focus:outline-none"
             >
               {TRANSITIONS.map((t) => (
                 <option key={t.value} value={t.value}>
@@ -499,19 +523,19 @@ export function EditorTab() {
                   type="range" min={0.3} max={1.5} step={0.1}
                   value={transitionDuration}
                   onChange={(e) => setEditTransition(workspace.id, transition === "crossfade" ? "fade" : transition, Number(e.target.value))}
-                  className="flex-1 accent-[#f59e1b]"
+                  className="flex-1 accent-safelight-500"
                 />
               </label>
             )}
           </div>
 
           {/* Voice / music */}
-          <div className="space-y-1.5">
-            <h3 className="tc flex items-center gap-1.5 text-safelight-500">
+          <div className="space-y-1.5 py-3">
+            <h3 className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-safelight-400">
               <Music className="size-3" /> voice
             </h3>
             {audioAssets.length === 0 ? (
-              <p className="text-xs leading-relaxed text-bone-600">
+              <p className="text-xs leading-relaxed text-bone-500">
                 No audio yet — in the Studio tab ask the director to “write and
                 generate a voiceover for this tour”.
               </p>
@@ -519,7 +543,7 @@ export function EditorTab() {
               <select
                 value={project.audioAssetId ?? ""}
                 onChange={(e) => setEditAudio(workspace.id, e.target.value || null)}
-                className="w-full rounded border border-ink-600 bg-ink-850 px-2 py-1 text-xs text-bone-200"
+                className="h-7 w-full rounded-md border border-line-strong bg-inset px-2 text-xs text-bone-100 focus:border-safelight-600 focus:outline-none"
               >
                 <option value="">no audio</option>
                 {audioAssets.map((a) => (
@@ -530,8 +554,8 @@ export function EditorTab() {
           </div>
 
           {/* Captions */}
-          <div className="space-y-1.5">
-            <h3 className="tc flex items-center gap-1.5 text-safelight-500">
+          <div className="space-y-1.5 pt-3">
+            <h3 className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-safelight-400">
               <Type className="size-3" /> captions
             </h3>
             <div className="flex gap-1">
@@ -549,14 +573,14 @@ export function EditorTab() {
                   }
                 }}
                 placeholder="caption at playhead…"
-                className="min-w-0 flex-1 rounded border border-ink-600 bg-ink-850 px-2 py-1 text-xs text-bone-100 placeholder:text-bone-600 focus:border-safelight-600 focus:outline-none"
+                className="h-7 min-w-0 flex-1 rounded-md border border-line-strong bg-inset px-2 text-xs text-bone-100 placeholder:text-ink-3 focus:border-safelight-600 focus:outline-none"
               />
             </div>
             {project.texts.map((t) => (
-              <div key={t.id} className="flex items-center gap-1.5 rounded border border-ink-700 bg-ink-850 px-2 py-1">
-                <span className="tc shrink-0 text-bone-600">{t.from.toFixed(1)}s</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-bone-200">{t.text}</span>
-                <button type="button" aria-label="Remove caption" onClick={() => removeEditText(workspace.id, t.id)} className="text-bone-600 hover:text-rec-400">
+              <div key={t.id} className="flex items-center gap-1.5 rounded-md border border-line-strong bg-inset px-2 py-1 transition-colors hover:border-ink-600">
+                <span className="tc shrink-0 tabular-nums text-ink-3">{t.from.toFixed(1)}s</span>
+                <span className="min-w-0 flex-1 truncate text-xs text-bone-100">{t.text}</span>
+                <button type="button" aria-label="Remove caption" onClick={() => removeEditText(workspace.id, t.id)} className="text-ink-3 transition-colors hover:text-rec-400">
                   <Trash2 className="size-3" />
                 </button>
               </div>
@@ -597,43 +621,49 @@ export function EditorTab() {
           />
         </div>
       ) : (
-        <div className="flex h-24 items-center justify-center rounded-lg border border-dashed border-ink-700 text-sm text-bone-600">
-          Generate takes in the Studio tab, then build your edit here.
+        <div className="flex h-24 shrink-0 items-center justify-center gap-4 rounded-lg border border-dashed border-line bg-ink-900/40">
+          <div className="sprockets h-1.5 w-24 opacity-50" aria-hidden />
+          <p className="text-sm text-bone-500">
+            Generate takes in the Studio tab, then build your edit here.
+          </p>
+          <div className="sprockets h-1.5 w-24 opacity-50" aria-hidden />
         </div>
       )}
 
       {/* Export bar */}
-      <div className="flex shrink-0 items-center gap-3">
-        <button
-          type="button"
-          onClick={() => setActiveTab("studio")}
-          className="rounded-md border border-ink-600 px-3 py-1.5 text-xs text-bone-300 transition-colors hover:border-safelight-600 hover:text-safelight-300"
-        >
-          ← Studio
-        </button>
-        <button
-          type="button"
-          onClick={undo}
-          disabled={!canUndo}
-          title="Undo (Ctrl+Z)"
-          className="rounded-md border border-ink-600 px-3 py-1.5 text-xs text-bone-300 transition-colors hover:border-safelight-600 hover:text-safelight-300 disabled:opacity-40"
-        >
-          Undo
-        </button>
-        <span className="tc hidden text-bone-700 lg:inline">
+      <div className="flex shrink-0 items-center gap-3 pt-1">
+        <div className="flex items-center gap-1 rounded-lg border border-line-strong bg-surface p-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab("studio")}
+            className="rounded-md px-2.5 py-1 text-xs text-ink-2 transition-colors hover:bg-hover-2 hover:text-safelight-300"
+          >
+            ← Studio
+          </button>
+          <button
+            type="button"
+            onClick={undo}
+            disabled={!canUndo}
+            title="Undo (Ctrl+Z)"
+            className="rounded-md px-2.5 py-1 text-xs text-ink-2 transition-colors hover:bg-hover-2 hover:text-safelight-300 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-2"
+          >
+            Undo
+          </button>
+        </div>
+        <span className="tc hidden lg:inline">
           space play · I/O trim · del remove · ctrl+z undo
         </span>
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="file name"
-          className="w-40 rounded-md border border-ink-600 bg-ink-850 px-2.5 py-1.5 text-xs text-bone-100 focus:border-safelight-600 focus:outline-none"
+          className="ml-auto w-40 rounded-md border border-line-strong bg-inset px-2.5 py-1.5 text-xs text-bone-100 placeholder:text-ink-3 focus:border-safelight-600 focus:outline-none"
         />
         <button
           type="button"
           onClick={() => void render()}
           disabled={clips.length === 0 || rendering}
-          className="flex items-center gap-2 rounded-md bg-safelight-500 px-4 py-1.5 text-xs font-medium text-ink-950 transition-colors hover:bg-safelight-400 disabled:opacity-40"
+          className="flex items-center gap-2 rounded-md bg-safelight-500 px-4 py-1.5 text-xs font-medium text-ink-950 shadow-[0_0_14px_rgba(245,158,27,0.25)] transition-colors hover:bg-safelight-400 disabled:opacity-40 disabled:shadow-none"
         >
           {rendering ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
           {rendering ? "rendering…" : `Export ${clips.length}-clip edit`}

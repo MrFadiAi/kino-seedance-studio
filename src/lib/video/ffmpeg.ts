@@ -42,9 +42,9 @@ export function assertFetchableUrl(url: string): void {
   }
 }
 
-async function ff(args: string[]): Promise<string> {
+async function ff(args: string[], opts: { cwd?: string } = {}): Promise<string> {
   try {
-    const { stdout } = await exec(FFMPEG, args, { timeout: 240_000, maxBuffer: 16 * 1024 * 1024 });
+    const { stdout } = await exec(FFMPEG, args, { timeout: 240_000, maxBuffer: 16 * 1024 * 1024, ...opts });
     return stdout;
   } catch (err) {
     const detail = err instanceof Error ? err.message.slice(0, 300) : String(err);
@@ -105,25 +105,108 @@ function videoStreamOf(probe: Record<string, unknown>): StreamInfo {
   return v ? { codec: String(v.codec_name), width: Number(v.width), height: Number(v.height) } : {};
 }
 
+export interface TitleCardSpec {
+  title: string;
+  subtitle?: string;
+  /** Card length in seconds. Default 2.5, clamped to 1..6. */
+  durationSec?: number;
+}
+
+/**
+ * Render a tour title card as a standalone silent MP4: 1280×720, ink-950
+ * (#0a0908) background, Arial-bold title, amber (#f59e1b) rule + subtitle
+ * when provided. Runs with cwd=<workspace> so the staged `font.ttf` (same
+ * staging trick as renderEdit) resolves by bare filename — no C:/ colon
+ * escaping in the filter string, and the staged Arial Bold is actually
+ * loaded (a relative fontfile from the app cwd silently falls back to a
+ * fontconfig default elsewhere).
+ */
+async function renderTitleCard(dir: string, card: TitleCardSpec): Promise<string> {
+  const { copyFile } = await import("node:fs/promises");
+  try {
+    await copyFile("C:\\Windows\\Fonts\\arialbd.ttf", join(dir, "font.ttf"));
+  } catch {
+    try {
+      await copyFile("C:\\Windows\\Fonts\\arial.ttf", join(dir, "font.ttf"));
+    } catch {
+      throw new VideoError("Title card needs a Windows font (arialbd.ttf/arial.ttf).", 500);
+    }
+  }
+  const duration = Math.min(6, Math.max(1, card.durationSec ?? 2.5));
+  const titleSize = card.title.length > 40 ? 54 : 72;
+  const filters: string[] = [
+    `drawtext=fontfile=font.ttf:text='${escapeDrawText(card.title)}':fontsize=${titleSize}:fontcolor=white:x=(w-text_w)/2:y=${card.subtitle ? "h/2-100" : "(h-text_h)/2"}`,
+  ];
+  if (card.subtitle) {
+    // Note drawbox's w/h refer to the BOX, the frame is iw/ih — using h/2
+    // here would silently draw the rule off-frame (verified empirically).
+    filters.push("drawbox=x=(iw-140)/2:y=ih/2-14:w=140:h=3:color=0xF59E1B:t=fill");
+    filters.push(
+      `drawtext=fontfile=font.ttf:text='${escapeDrawText(card.subtitle)}':fontsize=30:fontcolor=0xE7E5E4:x=(w-text_w)/2:y=h/2+22`,
+    );
+  }
+  const out = join(dir, "titlecard.mp4");
+  await ff(
+    [
+      "-y", "-loglevel", "error",
+      "-f", "lavfi", "-i", `color=c=0x0A0908:s=1280x720:r=30:d=${duration.toFixed(2)}`,
+      "-vf", filters.join(","),
+      "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+      "-pix_fmt", "yuv420p",
+      "-t", duration.toFixed(2),
+      out,
+    ],
+    { cwd: dir },
+  );
+  return out;
+}
+
 /**
  * Concatenate clips into one MP4. Uses stream copy when every clip shares
  * codec + dimensions (our Seedance batches do); otherwise re-encodes to a
  * common 720p H.264 baseline for clean joins.
+ *
+ * Additive options:
+ * - `titleCard`: renders a 1280×720 ink-950 (#0a0908) title card (Arial-bold
+ *   title, amber rule + subtitle when provided) and prepends it to the
+ *   sequence. A title card never matches the takes' codec/dims, so its
+ *   presence always forces the normalize+re-encode path.
+ * - `transition: "fadeblack"`: every clip boundary becomes a dip-to-black
+ *   (0.4s fade in + 0.4s fade out per clip, scaled down for very short
+ *   clips). Implemented as per-clip fades inside the existing concat filter
+ *   graph — no xfade restructuring, total duration unchanged. Clips whose
+ *   duration can't be probed keep hard cuts.
  */
 export async function concatenate(
   urls: string[],
-  opts: { audioUrl?: string; audioVolume?: number } = {},
+  opts: {
+    audioUrl?: string;
+    audioVolume?: number;
+    titleCard?: TitleCardSpec;
+    transition?: "cut" | "fadeblack";
+  } = {},
 ): Promise<{ buffer: Buffer; contentType: string }> {
   if (!urls.length) throw new VideoError("No clips to sequence.");
   const ws = await workspace();
   try {
     const files: string[] = [];
+    if (opts.titleCard) {
+      files.push(await renderTitleCard(ws.dir, opts.titleCard));
+    }
     for (let i = 0; i < urls.length; i++) {
       files.push(await downloadToTemp(urls[i], ws.dir, `clip${String(i).padStart(3, "0")}.mp4`));
     }
     const probes = await Promise.all(files.map((f) => probeJson(f)));
     const infos = probes.map(videoStreamOf);
+    const durations = probes.map(
+      (p) => Number(((p.format ?? {}) as { duration?: string }).duration ?? 0),
+    );
+    // Stream copy needs uniform codecs/dims across the list — a title card
+    // never matches the takes, and fades can't be applied without re-encode,
+    // so either one forces the normalize+re-encode path.
     const uniform =
+      !opts.titleCard &&
+      opts.transition !== "fadeblack" &&
       infos.length > 0 &&
       infos.every(
         (i) =>
@@ -142,9 +225,21 @@ export async function concatenate(
       // Normalize + concat filter (also used when mixing narration underneath).
       const inputs: string[] = [];
       files.forEach((f) => inputs.push("-i", f));
-      let filterParts: string[] = [];
+      const filterParts: string[] = [];
       const n = files.length;
-      for (let i = 0; i < n; i++) filterParts.push(`[${i}:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:-1:-1,setsar=1,fps=30[v${i}]`);
+      const dip = opts.transition === "fadeblack";
+      for (let i = 0; i < n; i++) {
+        let chain = "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:-1:-1,setsar=1,fps=30";
+        if (dip) {
+          const d = durations[i];
+          if (Number.isFinite(d) && d > 0.3) {
+            const fd = Math.min(0.4, d / 3).toFixed(2);
+            const stOut = Math.max(0, d - Number(fd)).toFixed(2);
+            chain += `,fade=t=in:st=0:d=${fd},fade=t=out:st=${stOut}:d=${fd}`;
+          }
+        }
+        filterParts.push(`[${i}:v]${chain}[v${i}]`);
+      }
       const vChain = filterParts.join(";") + ";" + Array.from({ length: n }, (_, i) => `[v${i}]`).join("") + `concat=n=${n}:v=1:a=0[v]`;
       let map: string[] = ["-map", "[v]"];
       let audioChain = "";

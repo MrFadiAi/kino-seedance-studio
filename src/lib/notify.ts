@@ -16,6 +16,20 @@ export function onAutoQA(listener: AutoQAListener): () => void {
   return () => autoQAListeners.delete(listener);
 }
 
+// ── Balance refresh pub-sub: polling → top bar credits display. ────────────
+
+type BalanceListener = () => void;
+const balanceListeners = new Set<BalanceListener>();
+
+export function emitBalanceRefresh(): void {
+  for (const listener of balanceListeners) listener();
+}
+
+export function onBalanceRefresh(listener: BalanceListener): () => void {
+  balanceListeners.add(listener);
+  return () => balanceListeners.delete(listener);
+}
+
 let chimeCtx: AudioContext | null = null;
 
 export async function requestNotifyPermission(): Promise<void> {
@@ -31,7 +45,17 @@ function chime(): void {
   try {
     chimeCtx ??= new AudioContext();
     const ctx = chimeCtx;
+    // Autoplay policy: a context created outside a user gesture (our case —
+    // chimes fire from polling) starts suspended and stays silent until
+    // resumed, so nudge it before scheduling.
+    if (ctx.state === "suspended") void ctx.resume();
     const now = ctx.currentTime;
+    // Gentle lowpass warms the sine pair — darkroom hum, not a doorbell.
+    const warm = ctx.createBiquadFilter();
+    warm.type = "lowpass";
+    warm.frequency.value = 2400;
+    warm.Q.value = 0.5;
+    warm.connect(ctx.destination);
     // Two-tone "take ready": E5 → A5, quick decay.
     [659.25, 880].forEach((freq, i) => {
       const osc = ctx.createOscillator();
@@ -41,7 +65,7 @@ function chime(): void {
       gain.gain.setValueAtTime(0.0001, now + i * 0.12);
       gain.gain.exponentialRampToValueAtTime(0.06, now + i * 0.12 + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.12 + 0.5);
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(warm);
       osc.start(now + i * 0.12);
       osc.stop(now + i * 0.12 + 0.55);
     });

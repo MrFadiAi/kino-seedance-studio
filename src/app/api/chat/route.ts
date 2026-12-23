@@ -14,6 +14,7 @@ import { generate, MuApiError } from "@/lib/seedance/client";
 import { buildSystemPrompt } from "@/lib/agent/system-prompt";
 import { agentKey, agentBaseUrl, agentModelId } from "@/lib/agent/model";
 import { findSkill } from "@/lib/agent/skills";
+import { createPlanTourTool } from "@/lib/agent/tools/planTour";
 import {
   extractLastFrame,
   extractFrameSamples,
@@ -24,10 +25,10 @@ import { atlasKey, muapiKey } from "@/lib/keys";
 import {
   atlasGenerateVideo,
   atlasGetPrediction,
-  atlasModelsPriced,
   atlasVideoModels,
   atlasGenerateAudio,
   atlasBalance,
+  atlasResolvedAuto,
   AtlasError,
   type AtlasModelInfo,
 } from "@/lib/atlas/client";
@@ -55,6 +56,36 @@ const jobSchema = z.object({
   provider: z.enum(["muapi", "atlas"]).optional(),
 });
 
+// Rooms of the listed property (tour-planning manifest). photoCount +
+// anchorAssetId ride along so the system prompt can list them.
+const roomSchema = z.object({
+  id: z.string().max(64),
+  label: z.string().max(200),
+  type: z.enum(["living", "bedroom", "kitchen", "bath", "dining", "hallway", "exterior", "other"]),
+  photoCount: z.number().int().min(0).max(200).optional(),
+  anchorAssetId: z.string().max(64).optional(),
+  notes: z.string().max(1000).optional(),
+});
+
+// Compact summary of the active tour plan — status visibility only.
+const tourSchema = z.object({
+  id: z.string().max(64),
+  title: z.string().max(200),
+  style: z.string().max(40),
+  shots: z
+    .array(
+      z.object({
+        id: z.string().max(64),
+        roomId: z.string().max(64),
+        order: z.number().int().min(0).max(200),
+        shotType: z.string().max(40),
+        status: z.string().max(20),
+        jobId: z.string().max(64).optional(),
+      }),
+    )
+    .max(40),
+});
+
 const bodySchema = z.object({
   messages: z
     .array(
@@ -77,6 +108,8 @@ const bodySchema = z.object({
     .optional(),
   assets: z.array(assetSchema).max(120).optional(),
   jobs: z.array(jobSchema).max(80).optional(),
+  rooms: z.array(roomSchema).max(40).optional(),
+  tour: tourSchema.optional(),
   skill: z.string().max(64).optional(),
 });
 
@@ -111,7 +144,7 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  const { messages, knowledge, assets: assetList, jobs, skill } = parsed.data;
+  const { messages, knowledge, assets: assetList, jobs, rooms, tour, skill } = parsed.data;
   const assetMap: AssetMap = new Map((assetList ?? []).map((a) => [a.id, a]));
   const jobMap = new Map((jobs ?? []).map((j) => [j.id, j]));
 
@@ -127,25 +160,28 @@ export async function POST(req: Request) {
     );
   }
 
-  // Atlas Cloud (optional): resolve key + priced catalog for the prompt.
-  // The priced fetch (28 model-info MCP calls) can take ~15s cold — race it
-  // against a short timer and fall back to the fast unpriced catalog so the
-  // first message after a cache expiry never stalls the chat.
   const atlas = atlasKey(req);
+  const videoAudio = req.headers.get("x-kino-video-audio") === "true";
   let atlasModels: AtlasModelInfo[] | undefined;
+  let resolvedAuto: AtlasModelInfo | null = null;
   if (atlas) {
     try {
       atlasModels = await Promise.race([
-        atlasModelsPriced(atlas),
+        atlasVideoModels(atlas),
         new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 4000)),
       ]);
-      if (!atlasModels) {
-        atlasModels = await atlasVideoModels(atlas).catch(() => undefined);
-      }
     } catch (err) {
       console.warn("[chat] atlas catalog unavailable:", err instanceof Error ? err.message : err);
     }
+    // Resolve once per request (cached catalog behind it): what "auto" means
+    // for plan_tour shot substitution and the system-prompt Auto line.
+    try {
+      resolvedAuto = await atlasResolvedAuto(atlas);
+    } catch (err) {
+      console.warn("[chat] resolvedAuto unavailable:", err instanceof Error ? err.message : err);
+    }
   }
+  const autoModel = resolvedAuto?.id;
 
   const system = buildSystemPrompt({
     knowledge: knowledge ?? [],
@@ -162,11 +198,29 @@ export async function POST(req: Request) {
       status: j.status,
       hasVideo: Boolean(j.videoUrl),
     })),
+    rooms: (rooms ?? []).map((r) => ({
+      id: r.id,
+      label: r.label,
+      type: r.type,
+      photoCount: r.photoCount,
+      anchorAssetId: r.anchorAssetId,
+      notes: r.notes,
+    })),
+    tour: tour
+      ? {
+          id: tour.id,
+          title: tour.title,
+          style: tour.style,
+          shots: tour.shots,
+        }
+      : undefined,
     atlasModels,
+    resolvedAutoId: resolvedAuto?.id ?? undefined,
     videoModelLock:
       req.headers.get("x-kino-video-model")?.trim() || undefined,
     videoDuration: req.headers.get("x-kino-video-duration")?.trim() || undefined,
     videoResolution: req.headers.get("x-kino-video-resolution")?.trim() || undefined,
+    videoAudio,
     agentModel: agentModelId(req),
     skillInstructions: findSkill(skill)?.instructions,
   });
@@ -387,6 +441,12 @@ export async function POST(req: Request) {
           }
         },
       }),
+      // ── Tour planning: costed plan, producer fires it (no surprise billing) ──
+      plan_tour: createPlanTourTool({
+        rooms: rooms ?? [],
+        atlasKey: atlas,
+        autoModel,
+      }),
       generate_video: tool({
         description:
           "Generate a new video with Seedance 2.5. prompt = the final complete cinematic prompt (English). Route: text-to-video (no anchors) | image-to-video (one driving image) | first-last-frame (two anchor images) | omni-reference (multi-reference kit). Reference attached assets by their asset ID.",
@@ -443,6 +503,7 @@ export async function POST(req: Request) {
               imagesList: imagesList.length ? imagesList : undefined,
               videosList: videosList.length ? videosList : undefined,
               audiosList: audiosList.length ? audiosList : undefined,
+              generateAudio: videoAudio,
             }, muapi);
             return {
               ok: true,
@@ -493,7 +554,7 @@ export async function POST(req: Request) {
               duration: 5, // locked to source by the API; value ignored upstream
               video: source.videoUrl,
               imagesList: imagesList.length ? imagesList : undefined,
-              generateAudio: input.generateAudio,
+              generateAudio: input.generateAudio ?? videoAudio,
             }, muapi);
             return {
               ok: true,
@@ -542,6 +603,7 @@ export async function POST(req: Request) {
               duration: input.duration,
               video: source.videoUrl,
               lastImage,
+              generateAudio: videoAudio,
             }, muapi);
             return {
               ok: true,
@@ -560,7 +622,7 @@ export async function POST(req: Request) {
         ? {
             atlas_generate_video: tool({
               description:
-                "Generate a video via Atlas Cloud (multi-model: Seedance, Kling, Sora, Veo, MiniMax H3, Wan, HappyHorse, Grok Imagine — see the ATLAS CLOUD catalog in your instructions for live model ids). prompt = the final cinematic prompt (English) — it is placed into params.prompt. For image-anchored work pass imageAssetId: the hosted image is fetched and inlined as base64 into params.image for you (Atlas-hosted URLs alone fail their processor). For a first+last frame continuous shot pass lastImageAssetId too (inlined into params.last_image — the video transitions from the first frame to the last). Other params (duration, resolution per the model's own naming) go in params; when unsure keep params minimal and report Atlas validation errors back to the producer.",
+                "Generate a video via Atlas Cloud (multi-model: Seedance, Kling, Veo, MiniMax H3, Wan, HappyHorse, Grok Imagine — see the ATLAS CLOUD catalog in your instructions for live model ids). prompt = the final cinematic prompt (English) — it is placed into params.prompt. For image-anchored work pass imageAssetId: the hosted image is fetched and inlined as base64 into params.image for you (Atlas-hosted URLs alone fail their processor). For a first+last frame continuous shot pass lastImageAssetId too (inlined into params.last_image — the video transitions from the first frame to the last). Other params (duration, resolution per the model's own naming) go in params; when unsure keep params minimal and report Atlas validation errors back to the producer.",
               inputSchema: z.object({
                 model: z.string().min(1).max(200),
                 prompt: z.string().min(1).max(20000),
@@ -607,6 +669,7 @@ export async function POST(req: Request) {
                   const { predictionId } = await atlasGenerateVideo(atlas, {
                     model: input.model,
                     params,
+                    audio: videoAudio,
                   });
                   return {
                     ok: true,
@@ -664,6 +727,7 @@ export async function POST(req: Request) {
                   const { predictionId } = await atlasGenerateVideo(atlas, {
                     model: "bytedance/seedance-2.5/image-to-video",
                     params,
+                    audio: videoAudio,
                   });
                   return {
                     ok: true,
@@ -752,6 +816,7 @@ export async function POST(req: Request) {
                   const { predictionId } = await atlasGenerateVideo(atlas, {
                     model: "bytedance/seedance-2.5/reference-to-video",
                     params,
+                    audio: videoAudio,
                   });
                   return {
                     ok: true,

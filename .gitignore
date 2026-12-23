@@ -29,9 +29,11 @@ dev-server.log
 
 # renders + local artifacts
 renders/
+sculpt-data/
 hotel-ref/
 dev-server.log
 beautifului-harvest.json
 .omc/
 .skillcheck/
 .playwright-mcp/
+test-results/

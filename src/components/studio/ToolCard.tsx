@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { retryJob } from "@/lib/jobs";
 import { useStudio } from "@/lib/store";
 import type { VideoJob } from "@/lib/types";
+import { TourCard, type TourCardOutput } from "@/components/tour/TourCard";
 
 /*
  * Tool call rows in the Beautiful UI "Tool Chips" pattern
@@ -51,6 +52,7 @@ const VERBS: Record<string, string> = {
   generate_voiceover: "Voiceover",
   generate_continuation: "Continue",
   atlas_account: "Account",
+  plan_tour: "Plan tour",
 };
 
 const ICONS: Record<string, React.ReactNode> = {
@@ -122,6 +124,12 @@ export function ToolCard({ part }: { part: ToolPartView }) {
     input.title?.trim() ||
     (isAtlasTool && input.model ? `atlas · ${String(input.model)}` : "") ||
     defaultTarget(name, input);
+
+  // A successful plan_tour renders as an interactive TourCard instead of the
+  // generic row (spec §C UI contract). Streaming/calling/failed still use the row.
+  if (output?.ok && output.kind === "tour") {
+    return <TourCard output={output as unknown as TourCardOutput} />;
+  }
 
   return (
     <div className="w-full max-w-[95%] animate-fade-up">

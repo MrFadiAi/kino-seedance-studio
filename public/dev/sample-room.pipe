@@ -1,0 +1,24 @@
+# KINO F4 sample: 2-room open-top dollhouse apartment, 8.3m x 6.3m footprint
+# Living room x<0, bedroom x>0, divider with door gap, no ceiling (dollhouse cutaway)
+T = 0.15
+H = 2.6
+
+floor = box(8.6, 6.6, 0.12) | move(0, 0, -0.06) | mat("floor", color=(0.42, 0.37, 0.30), roughness=0.95)
+
+back = box(8.3, T, H) | move(0, -3.15, H/2) | mat("wall", color=(0.60, 0.55, 0.46), roughness=0.9)
+front = box(8.3, T, H) | move(0, 3.15, H/2) | mat("wall", color=(0.60, 0.55, 0.46), roughness=0.9)
+west = box(T, 6.15, H) | move(-4.15, 0, H/2) | mat("wall", color=(0.60, 0.55, 0.46), roughness=0.9)
+east = box(T, 6.15, H) | move(4.15, 0, H/2) | mat("wall", color=(0.60, 0.55, 0.46), roughness=0.9)
+
+divider = (box(T, 6.0, H) | cut(box(0.5, 1.4, 2.0), at=(0, 0, -0.3))) | move(0, 0, H/2) | mat("wall", color=(0.60, 0.55, 0.46), roughness=0.9)
+
+rug_l = box(2.6, 1.9, 0.02) | move(-2.6, 0.2, 0.01) | mat("rug", color=(0.25, 0.20, 0.15), roughness=1.0)
+sofa = box(0.9, 2.2, 0.75) | move(-3.4, -1.2, 0.375) | mat("fabric", color=(0.48, 0.42, 0.33), roughness=0.95)
+sofa_back = box(0.25, 2.2, 0.55) | move(-3.85, -1.2, 1.0) | mat("fabric", color=(0.48, 0.42, 0.33), roughness=0.95)
+coffee = box(1.1, 0.6, 0.4) | move(-2.2, 0.3, 0.2) | mat("fabric", color=(0.48, 0.42, 0.33), roughness=0.95)
+
+rug_b = box(2.2, 2.4, 0.02) | move(2.4, -1.5, 0.01) | mat("rug", color=(0.25, 0.20, 0.15), roughness=1.0)
+bed = box(1.8, 2.1, 0.55) | move(2.6, -1.5, 0.275) | mat("fabric", color=(0.48, 0.42, 0.33), roughness=0.95)
+headboard = box(1.8, 0.25, 0.6) | move(2.6, -2.72, 0.85) | mat("wood", color=(0.35, 0.28, 0.20), roughness=0.9)
+nightstand = box(0.45, 0.45, 0.5) | move(3.7, -2.6, 0.25) | mat("accent", color=(0.85, 0.45, 0.02), roughness=0.8)
+wardrobe = box(0.6, 1.4, 2.2) | move(1.2, 2.4, 1.1) | mat("wood", color=(0.35, 0.28, 0.20), roughness=0.9)

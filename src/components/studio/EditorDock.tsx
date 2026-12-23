@@ -13,6 +13,7 @@ import {
   SkipBack,
   SkipForward,
   Smartphone,
+  Scissors,
   Sparkles,
   Trash2,
   Wand2,
@@ -21,7 +22,7 @@ import {
 } from "lucide-react";
 import { activeWorkspaceSelector, useStudio } from "@/lib/store";
 import { finishJob, retryJob, freshJobUrl } from "@/lib/jobs";
-import { cn, timecode } from "@/lib/utils";
+import { cn, formatElapsed, formatUsd, playableMediaUrl, timecode } from "@/lib/utils";
 
 const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
 
@@ -90,12 +91,12 @@ export function EditorDock() {
 
   if (!job) {
     return (
-      <div className="flex h-16 shrink-0 items-center justify-between border-t border-ink-700 bg-ink-900 px-4">
+      <div className="flex h-16 shrink-0 items-center justify-between border-t border-line bg-ink-900 px-4">
         <span className="tc">select a take on the canvas to edit</span>
         <button
           type="button"
           onClick={toggleEditor}
-          className="rounded p-1.5 text-bone-500 hover:text-bone-300"
+          className="rounded-md p-1.5 text-ink-3 transition-colors hover:bg-hover hover:text-bone-100"
           aria-label="Hide editor"
         >
           <ChevronDown className="size-4" />
@@ -142,7 +143,7 @@ export function EditorDock() {
 
   return (
     <section
-      className="relative flex shrink-0 flex-col border-t border-ink-700 bg-ink-900"
+      className="relative flex shrink-0 flex-col border-t border-line bg-ink-900"
       style={{ height: bayHeight }}
     >
       {/* Top-edge resize handle — drag up to grow the bay, double-click to reset. */}
@@ -170,21 +171,46 @@ export function EditorDock() {
       </div>
 
       {/* Slate header */}
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-ink-800 px-3">
-        <span className="tc text-safelight-500">edit bay</span>
-        <span className="tc truncate">
-          {job.route} · {job.params.aspectRatio} · {job.params.duration}s ·{" "}
+      <div className="flex h-10 shrink-0 items-center gap-2.5 border-b border-line px-3">
+        <span className="flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-safelight-400">
+          <Scissors className="size-3.5" />
+          Edit bay
+        </span>
+        <span
+          className="shrink-0 rounded-md border border-line-strong bg-inset px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-safelight-400/90"
+          title="Take id"
+        >
+          take-{job.id.slice(0, 6)}
+        </span>
+        <span className="truncate text-xs text-bone-300">
+          {job.route.replace(/-/g, " ")} · {job.params.aspectRatio} · {job.params.duration}s ·{" "}
           {job.params.resolution.toUpperCase()}
           {job.params.seed !== undefined && job.params.seed !== -1
             ? ` · seed ${job.params.seed}`
             : ""}
         </span>
+        {job.costUsd !== undefined && (
+          <span
+            className="shrink-0 rounded-md border border-safelight-500/30 bg-safelight-950/50 px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-safelight-300"
+            title="Actual amount charged for this take"
+          >
+            {formatUsd(job.costUsd)}
+          </span>
+        )}
+        {job.renderMs !== undefined && (
+          <span
+            className="shrink-0 rounded-md border border-line-strong bg-inset px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink-2"
+            title="Time from submit to finished render"
+          >
+            render {formatElapsed(job.renderMs)}
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
             aria-label="Close editor"
             onClick={() => selectJob(null)}
-            className="rounded p-1 text-bone-600 hover:text-bone-300"
+            className="rounded-md p-1 text-ink-3 transition-colors hover:bg-hover-2 hover:text-bone-100"
           >
             ×
           </button>
@@ -192,12 +218,13 @@ export function EditorDock() {
             type="button"
             aria-label="Collapse editor"
             onClick={toggleEditor}
-            className="rounded p-1 text-bone-600 hover:text-bone-300"
+            className="rounded-md p-1 text-ink-3 transition-colors hover:bg-hover-2 hover:text-bone-100"
           >
             <ChevronDown className="size-4" />
           </button>
         </div>
       </div>
+      <div className="sprockets mx-3 h-1.5 shrink-0 opacity-40" aria-hidden />
 
       {busy ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3">
@@ -205,10 +232,10 @@ export function EditorDock() {
             <div className="absolute inset-0 rounded-full border-2 border-ink-600" />
             <div className="absolute inset-0 animate-leader rounded-full border-2 border-transparent border-t-safelight-400" />
           </div>
-          <span className="tc text-safelight-400">
+          <span className="flex items-center font-mono text-[10.4px] uppercase tracking-[0.14em] text-safelight-400">
             {job.status === "queued" ? "queued at the lab" : "developing footage…"}
           </span>
-          <p className="max-w-md truncate px-6 text-center text-xs text-bone-600">
+          <p className="max-w-md truncate px-6 text-center text-xs text-ink-3">
             {job.prompt.slice(0, 160)}
           </p>
         </div>
@@ -220,7 +247,7 @@ export function EditorDock() {
           <button
             type="button"
             onClick={() => void retryJob(job)}
-            className="flex items-center gap-1.5 rounded border border-rec-500/40 px-3 py-1.5 text-xs text-rec-400 hover:text-bone-100"
+            className="flex items-center gap-1.5 rounded-md border border-rec-500/40 bg-rec-900/20 px-3 py-1.5 text-xs text-rec-400 transition-colors hover:bg-rec-900/50 hover:text-bone-100"
           >
             <RotateCcw className="size-3.5" /> Reshoot
           </button>
@@ -229,11 +256,11 @@ export function EditorDock() {
         <div className="flex min-h-0 flex-1">
           {/* Player column */}
           <div className="flex min-w-0 flex-1 flex-col p-3">
-            <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-ink-700 bg-ink-950">
+            <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-line bg-ink-950 shadow-[inset_0_0_24px_rgba(0,0,0,0.45)]">
               {canPlay && job.videoUrl ? (
                 <video
                   ref={videoRef}
-                  src={job.videoUrl}
+                  src={playableMediaUrl(job.videoUrl)}
                   playsInline
                   preload="auto"
                   className="max-h-full max-w-full"
@@ -261,12 +288,12 @@ export function EditorDock() {
             </div>
 
             {/* Transport */}
-            <div className="mt-2 flex items-center gap-2">
+            <div className="mt-2 flex items-center gap-1.5">
               <button
                 type="button"
                 aria-label="Frame back"
                 onClick={() => step(-1)}
-                className="rounded p-1 text-bone-500 hover:text-safelight-300"
+                className="grid size-7 place-items-center rounded-md text-ink-2 transition-colors hover:bg-hover-2 hover:text-safelight-300"
               >
                 <SkipBack className="size-3.5" />
               </button>
@@ -274,7 +301,7 @@ export function EditorDock() {
                 type="button"
                 aria-label={playing ? "Pause" : "Play"}
                 onClick={togglePlay}
-                className="rounded-full bg-safelight-500 p-2 text-ink-950 transition-colors hover:bg-safelight-400"
+                className="grid size-9 place-items-center rounded-full bg-safelight-500 text-ink-950 shadow-[0_0_14px_rgba(245,158,27,0.3)] transition-colors hover:bg-safelight-400"
               >
                 {playing ? (
                   <Pause className="size-4" />
@@ -286,19 +313,19 @@ export function EditorDock() {
                 type="button"
                 aria-label="Frame forward"
                 onClick={() => step(1)}
-                className="rounded p-1 text-bone-500 hover:text-safelight-300"
+                className="grid size-7 place-items-center rounded-md text-ink-2 transition-colors hover:bg-hover-2 hover:text-safelight-300"
               >
                 <SkipForward className="size-3.5" />
               </button>
 
-              <span className="tc ml-1 tabular-nums">
-                {timecode(current)} / {timecode(duration)}
+              <span className="ml-1.5 rounded-md border border-line-strong bg-inset px-2 py-1 font-mono text-xs tabular-nums text-bone-100">
+                {timecode(current)} <span className="text-ink-3">/ {timecode(duration)}</span>
               </span>
 
-              <div className="relative mx-2 h-1.5 flex-1 cursor-pointer rounded-full bg-ink-700">
+              <div className="relative mx-1.5 h-2 flex-1 cursor-pointer rounded-full bg-ink-800">
                 {effectiveOut > inPoint && (
                   <div
-                    className="absolute inset-y-0 rounded-full bg-safelight-950"
+                    className="absolute inset-y-0 rounded-full bg-safelight-600/30"
                     style={{
                       left: `${(inPoint / (duration || 1)) * 100}%`,
                       width: `${((effectiveOut - inPoint) / (duration || 1)) * 100}%`,
@@ -324,7 +351,7 @@ export function EditorDock() {
                 aria-label="Playback speed"
                 value={speed}
                 onChange={(e) => setSpeed(Number(e.target.value))}
-                className="rounded border border-ink-600 bg-ink-850 px-1 py-0.5 font-mono text-[11px] text-bone-300"
+                className="h-7 rounded-md border border-line-strong bg-inset px-1 font-mono text-[11px] text-bone-300 focus:border-safelight-600 focus:outline-none"
               >
                 {SPEEDS.map((s) => (
                   <option key={s} value={s}>
@@ -360,21 +387,23 @@ export function EditorDock() {
                   if (!loopSelection) seekTo(inPoint);
                 }}
                 className={cn(
-                  "rounded border px-2 py-1 font-mono text-[10px] uppercase tracking-wider transition-colors",
+                  "h-7 rounded-md border px-2.5 text-xs font-medium transition-colors",
                   loopSelection
-                    ? "border-safelight-500 bg-safelight-950/50 text-safelight-300"
-                    : "border-ink-600 text-bone-500 hover:text-bone-300",
+                    ? "border-safelight-500/70 bg-safelight-950/50 text-safelight-300"
+                    : "border-line-strong text-ink-2 hover:border-ink-600 hover:text-bone-100",
                 )}
               >
-                loop selection
+                Loop selection
               </button>
-              {notice && <span className="tc text-print-400">{notice}</span>}
+              {notice && <span className="text-xs text-print-400">{notice}</span>}
             </div>
           </div>
 
           {/* Actions column */}
           <div className="flex w-64 shrink-0 flex-col gap-2 overflow-y-auto border-l border-ink-800 p-3">
-            <p className="tc">hand it back to the director</p>
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-safelight-400">
+              Hand it back to the director
+            </p>
             <DockAction
               icon={<Wand2 className="size-3.5" />}
               label="Refine this take"
@@ -412,12 +441,13 @@ export function EditorDock() {
             />
 
             {/* Finish pass */}
-            <div className="flex items-center gap-1">
+            <p className="tc mt-1">finish &amp; deliver</p>
+            <div className="flex items-center">
               <select
                 aria-label="Finish quality"
                 value={finishTier}
                 onChange={(e) => setFinishTier(e.target.value)}
-                className="rounded-l-md border border-ink-600 bg-ink-850 px-1.5 py-2 font-mono text-[11px] text-bone-300"
+                className="h-8 rounded-l-md border border-line-strong bg-inset px-1.5 font-mono text-[11px] text-bone-300 focus:border-safelight-600 focus:outline-none"
               >
                 {(job.provider === "atlas"
                   ? ["720p", "720p-esr", "4k-esr"]
@@ -437,7 +467,7 @@ export function EditorDock() {
                     .then((id) => useStudio.getState().selectJob(id))
                     .finally(() => setBusyAction(null));
                 }}
-                className="flex items-center gap-1.5 rounded-r-md border border-l-0 border-safelight-600/60 bg-safelight-950/40 px-2 py-2 text-xs text-safelight-300 transition-colors hover:bg-safelight-950 disabled:opacity-50"
+                className="flex h-8 items-center gap-1.5 rounded-r-md border border-l-0 border-safelight-600/60 bg-safelight-950/40 px-2.5 text-xs font-medium text-safelight-300 transition-colors hover:bg-safelight-950 disabled:opacity-50"
               >
                 <Sparkles className="size-3.5" />
                 {busyAction === "finish" ? "firing…" : "Finish"}
@@ -466,7 +496,7 @@ export function EditorDock() {
                     });
                     setComposerAssets([asset.id]);
                     setComposerDraft(
-                      "Continue the walkthrough from this last frame — the walker proceeds into the next space: ",
+                      "Continue the stabilized walkthrough from this last frame — glide smoothly into the next space (no footsteps, locked horizon): ",
                     );
                     setNotice("last frame attached — brief the next space");
                     window.setTimeout(() => setNotice(null), 2500);
@@ -515,6 +545,7 @@ export function EditorDock() {
 
             <div className="my-1 h-px bg-ink-800" />
 
+            <p className="tc">share</p>
             <button
               type="button"
               disabled={!job.videoUrl || busyAction === "download"}
@@ -552,7 +583,7 @@ export function EditorDock() {
                   .finally(() => setBusyAction(null));
               }}
               className={cn(
-                "flex items-center gap-2 rounded-md border border-ink-600 px-2.5 py-2 text-xs text-bone-300 transition-colors",
+                "flex items-center gap-2 rounded-md border border-line-strong bg-inset/60 px-2.5 py-2 text-xs text-bone-300 transition-colors",
                 job.videoUrl
                   ? "hover:border-safelight-600 hover:text-safelight-300"
                   : "pointer-events-none opacity-40",
@@ -583,6 +614,9 @@ export function EditorDock() {
 
             <div className="my-1 h-px bg-ink-800" />
 
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-rec-400/70">
+              reshoot or remove
+            </p>
             <DockAction
               icon={<RotateCcw className="size-3.5" />}
               label="Reshoot (same prompt)"
@@ -597,10 +631,10 @@ export function EditorDock() {
             />
 
             <details className="mt-1" open>
-              <summary className="tc cursor-pointer list-none">
+              <summary className="tc cursor-pointer list-none transition-colors hover:text-bone-300">
                 final prompt
               </summary>
-              <p className="mt-1.5 max-h-40 overflow-y-auto rounded border border-ink-700 bg-ink-950 p-2 font-mono text-[10px] leading-relaxed whitespace-pre-wrap text-bone-500">
+              <p className="mt-1.5 max-h-40 overflow-y-auto rounded-md border border-line bg-ink-950 p-2 font-mono text-[10px] leading-relaxed whitespace-pre-wrap text-bone-500">
                 {job.prompt}
               </p>
             </details>
@@ -624,10 +658,10 @@ function TrimButton({
     <button
       type="button"
       onClick={onClick}
-      className="rounded border border-ink-600 px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-bone-500 transition-colors hover:border-safelight-600 hover:text-bone-300"
+      className="h-7 rounded-md border border-line-strong bg-inset px-2 font-mono text-[10px] uppercase tracking-wider text-ink-2 transition-colors hover:border-safelight-600 hover:text-bone-100"
     >
       {label}
-      {value ? <span className="ml-1 text-safelight-400 normal-case">{value}</span> : null}
+      {value ? <span className="ml-1 normal-case tabular-nums text-safelight-400">{value}</span> : null}
     </button>
   );
 }
@@ -650,16 +684,25 @@ function DockAction({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex items-start gap-2 rounded-md border border-ink-600 px-2.5 py-2 text-left text-xs transition-colors",
+        "group flex items-start gap-2.5 rounded-md border px-2.5 py-2 text-left text-xs transition-colors",
         danger
-          ? "text-bone-500 hover:border-rec-500/50 hover:text-rec-400"
-          : "text-bone-300 hover:border-safelight-600 hover:text-safelight-300",
+          ? "border-line-strong bg-inset/60 text-bone-500 hover:border-rec-500/50 hover:bg-rec-900/20 hover:text-rec-400"
+          : "border-line-strong bg-inset/60 text-bone-300 hover:border-safelight-600/70 hover:bg-hover hover:text-safelight-300",
       )}
     >
-      <span className="mt-0.5 shrink-0">{icon}</span>
-      <span>
+      <span
+        className={cn(
+          "mt-0.5 grid size-6 shrink-0 place-items-center rounded-md border border-line-strong bg-inset transition-colors",
+          danger
+            ? "text-ink-2 group-hover:border-rec-500/40 group-hover:text-rec-400"
+            : "text-ink-2 group-hover:border-safelight-600/50 group-hover:text-safelight-300",
+        )}
+      >
+        {icon}
+      </span>
+      <span className="min-w-0">
         {label}
-        {hint && <span className="block text-[10px] text-bone-600">{hint}</span>}
+        {hint && <span className="block text-[10px] leading-snug text-ink-3">{hint}</span>}
       </span>
     </button>
   );

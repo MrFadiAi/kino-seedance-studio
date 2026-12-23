@@ -60,6 +60,11 @@ async function submitLike(job: VideoJob, override: { resolution?: string }): Pro
     requestId: undefined,
     videoUrl: undefined,
     posterUrl: undefined,
+    posterFailed: undefined,
+    costUsd: undefined,
+    renderMs: undefined,
+    // Stale duration leaks into render_edit's trim math otherwise.
+    durationSec: undefined,
     error: undefined,
     createdAt: Date.now(),
     completedAt: undefined,

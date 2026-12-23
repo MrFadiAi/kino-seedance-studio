@@ -9,7 +9,11 @@ import type {
   EditText,
   KnowledgeDoc,
   MediaAsset,
+  PropertyModel3d,
+  Room,
   StudioSettings,
+  TourPlan,
+  TourShot,
   VideoJob,
   Workspace,
 } from "@/lib/types";
@@ -75,6 +79,9 @@ function freshWorkspace(name: string): Workspace {
       audioVolume: 0.9,
       texts: [],
     },
+    rooms: [],
+    tour: null,
+    model3d: null,
   };
 }
 
@@ -87,7 +94,9 @@ const DEFAULT_SETTINGS: StudioSettings = {
   videoModel: "auto",
   videoDuration: "auto",
   videoResolution: "auto",
+  videoAudio: false,
   autoQA: false,
+  dryRun: false,
 };
 
 interface StudioState {
@@ -119,6 +128,15 @@ interface StudioState {
   setEditTransition: (workspaceId: string, transition: string, duration: number) => void;
   addEditText: (workspaceId: string, text: Omit<EditText, "id">) => void;
   removeEditText: (workspaceId: string, textId: string) => void;
+
+  // ── Property & tours (rental-tours pivot) ──
+  setRooms: (workspaceId: string, rooms: Room[]) => void;
+  updateRoom: (workspaceId: string, roomId: string, patch: Partial<Room>) => void;
+  removeRoom: (workspaceId: string, roomId: string) => void;
+  setTour: (workspaceId: string, tour: TourPlan | null) => void;
+  updateTourShot: (workspaceId: string, shotId: string, patch: Partial<TourShot>) => void;
+  setModel3d: (workspaceId: string, model: PropertyModel3d | null) => void;
+
   /** User-supplied keys/settings (localStorage; env vars still win server-side). */
   settings: StudioSettings;
 
@@ -305,7 +323,87 @@ export const useStudio = create<StudioState>()(
           ),
         })),
 
-      saveSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+      setRooms: (workspaceId, rooms) =>
+        set((s) => ({
+          workspaces: s.workspaces.map((w) =>
+            w.id === workspaceId ? touch({ ...w, rooms }) : w,
+          ),
+        })),
+
+      updateRoom: (workspaceId, roomId, patch) =>
+        set((s) => ({
+          workspaces: s.workspaces.map((w) =>
+            w.id === workspaceId
+              ? touch({
+                  ...w,
+                  rooms: w.rooms.map((r) => (r.id === roomId ? { ...r, ...patch } : r)),
+                })
+              : w,
+          ),
+        })),
+
+      removeRoom: (workspaceId, roomId) =>
+        set((s) => ({
+          workspaces: s.workspaces.map((w) => {
+            if (w.id !== workspaceId) return w;
+            return touch({
+              ...w,
+              rooms: w.rooms.filter((r) => r.id !== roomId),
+              // Shots referencing the removed room are dropped from the plan.
+              tour: w.tour
+                ? {
+                    ...w.tour,
+                    shots: w.tour.shots.filter((sh) => sh.roomId !== roomId),
+                    updatedAt: Date.now(),
+                  }
+                : null,
+            });
+          }),
+        })),
+
+      setTour: (workspaceId, tour) =>
+        set((s) => ({
+          workspaces: s.workspaces.map((w) =>
+            w.id === workspaceId ? touch({ ...w, tour }) : w,
+          ),
+        })),
+
+      updateTourShot: (workspaceId, shotId, patch) =>
+        set((s) => ({
+          workspaces: s.workspaces.map((w) => {
+            if (w.id !== workspaceId || !w.tour) return w;
+            return touch({
+              ...w,
+              tour: {
+                ...w.tour,
+                updatedAt: Date.now(),
+                shots: w.tour.shots.map((sh) => (sh.id === shotId ? { ...sh, ...patch } : sh)),
+              },
+            });
+          }),
+        })),
+
+      setModel3d: (workspaceId, model) =>
+        set((s) => ({
+          workspaces: s.workspaces.map((w) =>
+            w.id === workspaceId ? touch({ ...w, model3d: model }) : w,
+          ),
+        })),
+
+      saveSettings: (patch) =>
+        set((s) => {
+          const settings = { ...s.settings, ...patch };
+          // Track the last picked concrete video models for the picker's
+          // Recent rail ("auto"/"muapi" are always pinned, never tracked).
+          if (patch.videoModel && patch.videoModel !== "auto" && patch.videoModel !== "muapi") {
+            const prev = s.settings.recentVideoModels ?? [];
+            settings.recentVideoModels = [
+              patch.videoModel,
+              ...prev.filter((id) => id !== patch.videoModel),
+            ].slice(0, 8);
+          }
+          return { settings };
+        }),
 
       createWorkspace: (name) => {
         const ws = freshWorkspace(name?.trim() || `Reel ${get().workspaces.length + 1}`);
@@ -491,9 +589,11 @@ export const useStudio = create<StudioState>()(
 
       addJob: (job) =>
         set((s) => {
-          // Never resurrect a take the user deleted (its tool output lives on
-          // in the chat thread and would otherwise re-add it on every sync).
+          // Never resurrect a take the user deleted, and never duplicate an id.
           if (s.dismissedJobIds.includes(job.id)) return s;
+          if (s.workspaces.some((w) => w.id === job.workspaceId && w.jobs.some((j) => j.id === job.id))) {
+            return s;
+          }
           return {
             workspaces: s.workspaces.map((w) =>
               w.id === job.workspaceId ? touch({ ...w, jobs: [job, ...w.jobs] }) : w,
@@ -582,6 +682,8 @@ export const useStudio = create<StudioState>()(
       }),
       partialize: (s) => ({
         // Blob poster URLs die with the session — never persist them.
+        // rooms/tour/model3d persist via the ...w spread (ids/urls/scripts only,
+        // no data URLs — no quota risk).
         workspaces: s.workspaces.map((w) => ({
           ...w,
           jobs: w.jobs.map((j) =>
@@ -600,7 +702,23 @@ export const useStudio = create<StudioState>()(
         const p = persisted as Partial<StudioState> | undefined;
         const defaultEditProject = freshWorkspace("x").editProject;
         const workspaces = (p?.workspaces?.length ? p.workspaces : current.workspaces).map(
-          (w) => ({ ...w, folders: w.folders ?? [], editProject: w.editProject ?? defaultEditProject }),
+          (w) => {
+            const seen = new Set<string>();
+            const dedupJobs = (w.jobs ?? []).filter((j) => {
+              if (!j?.id || seen.has(j.id)) return false;
+              seen.add(j.id);
+              return true;
+            });
+            return {
+              ...w,
+              jobs: dedupJobs,
+              folders: w.folders ?? [],
+              editProject: w.editProject ?? defaultEditProject,
+              rooms: w.rooms ?? [],
+              tour: w.tour ?? null,
+              model3d: w.model3d ?? null,
+            };
+          },
         );
         const activeWorkspaceId =
           p?.activeWorkspaceId && workspaces.some((w) => w.id === p.activeWorkspaceId)
@@ -634,13 +752,32 @@ export function activeWorkspaceSelector(s: StudioState): Workspace | undefined {
   return s.workspaces.find((w) => w.id === s.activeWorkspaceId) ?? s.workspaces[0];
 }
 
-// Debug bridge for live diagnostics (dev tools console: __kino.get()).
+// Debug bridge for live diagnostics (dev tools console: __kino.get()) and the
+// E2E seeding entry points (spec §I — the agent LLM is never in the loop).
 if (typeof window !== "undefined") {
   (window as unknown as { __kino?: unknown }).__kino = {
     get: () => useStudio.getState(),
     emitAutoQA: (id: string) => {
       // Lazy import would complicate; duplicate the emitter call via notify.
       void import("@/lib/notify").then((m) => m.emitAutoQA(id));
+    },
+    // Replace the active workspace's room inventory (E2E ingest specs).
+    seedRooms: (rooms: Room[]) => {
+      useStudio.setState((s) => {
+        const wid = s.activeWorkspaceId || s.workspaces[0].id;
+        return {
+          workspaces: s.workspaces.map((w) => (w.id === wid ? touch({ ...w, rooms }) : w)),
+        };
+      });
+    },
+    // Install (or clear) the director-planned tour on the active workspace.
+    seedTour: (tour: TourPlan | null) => {
+      useStudio.setState((s) => {
+        const wid = s.activeWorkspaceId || s.workspaces[0].id;
+        return {
+          workspaces: s.workspaces.map((w) => (w.id === wid ? touch({ ...w, tour }) : w)),
+        };
+      });
     },
   };
 }
@@ -662,5 +799,8 @@ export function settingsHeaders(settings: StudioSettings): Record<string, string
   if (settings.videoResolution && settings.videoResolution !== "auto") {
     h["x-kino-video-resolution"] = settings.videoResolution;
   }
+  h["x-kino-video-audio"] = settings.videoAudio ? "true" : "false";
+  // Dry-run: our own generate route mocks the provider call (no billing).
+  if (settings.dryRun) h["x-kino-dry-run"] = "1";
   return h;
 }

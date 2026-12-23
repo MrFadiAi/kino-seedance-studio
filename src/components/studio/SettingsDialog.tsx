@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Clapperboard, KeyRound, Loader2, Settings2, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Clapperboard, FlaskConical, KeyRound, Loader2, Settings2, X } from "lucide-react";
 import { useStudio } from "@/lib/store";
+import { cn } from "@/lib/utils";
 import type { StudioSettings } from "@/lib/types";
 
 /**
@@ -20,7 +21,18 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [atlasState, setAtlasState] = useState<
     { kind: "idle" } | { kind: "loading" } | { kind: "ok"; count: number } | { kind: "error"; message: string }
   >({ kind: "idle" });
-  const [catalog, setCatalog] = useState<{ id: string; description?: string }[] | null>(null);
+  const [catalog, setCatalog] = useState<
+    { id: string; displayName?: string; group?: string; description?: string; price?: string }[] | null
+  >(null);
+
+  // Close on Escape no matter where focus sits (inputs included).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   // Load the live Atlas catalog when a key is available (env or settings).
   useEffect(() => {
@@ -47,6 +59,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       muapiKey: draft.muapiKey.trim(),
       atlasKey: draft.atlasKey.trim(),
       videoModel: draft.videoModel,
+      dryRun: draft.dryRun,
     });
     setSaved(true);
     window.setTimeout(() => setSaved(false), 1800);
@@ -74,39 +87,43 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-ink-950/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex animate-fade-in items-center justify-center bg-ink-950/75 p-4 backdrop-blur-[6px]"
       onClick={onClose}
       role="presentation"
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
     >
       <div
-        className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-ink-600 bg-ink-900 shadow-2xl"
+        className="flex max-h-[85vh] w-full max-w-lg animate-fade-up flex-col overflow-hidden rounded-panel border border-ink-600/90 bg-ink-900 shadow-elev-5"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
+        aria-modal="true"
         aria-label="Studio settings"
       >
-        <div className="flex items-center gap-2 border-b border-ink-700 px-4 py-3">
-          <Settings2 className="size-4 text-safelight-400" />
-          <h2 className="font-display text-lg italic text-bone-50">Studio settings</h2>
+        {/* Sticky header */}
+        <div className="flex flex-none items-center gap-2.5 border-b border-ink-700/80 px-5 py-3.5">
+          <div className="flex size-7 items-center justify-center rounded-lg bg-safelight-500/10 ring-1 ring-inset ring-safelight-500/30">
+            <Settings2 className="size-3.5 text-safelight-400" />
+          </div>
+          <h2 className="font-display text-lg italic leading-none text-bone-50">Studio settings</h2>
           <button
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="ml-auto rounded p-1 text-bone-500 hover:text-bone-200"
+            className="ml-auto rounded-lg p-1.5 text-bone-500 transition-colors hover:bg-ink-800 hover:text-bone-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-safelight-500/70"
           >
             <X className="size-4" />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
-          <p className="flex items-start gap-2 rounded-md border border-ink-700 bg-ink-850 px-3 py-2 text-xs leading-relaxed text-bone-500">
+        {/* Scrolling body — every section (incl. video model) lives in here */}
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
+          <p className="flex items-start gap-2 rounded-md border border-ink-700/70 bg-ink-850/80 px-3 py-2 text-xs leading-relaxed text-bone-500">
             <KeyRound className="mt-0.5 size-3.5 shrink-0 text-safelight-500" />
             Keys are stored only in this browser and passed to the app's own
             server per request. Keys set in the server's .env.local always win.
           </p>
 
-          <section className="space-y-2">
-            <h3 className="tc text-safelight-500">ai agent (the director)</h3>
+          <section className="space-y-2.5">
+            <SectionHead title="ai agent (the director)" />
             <Field
               label="API key"
               placeholder="ANTHROPIC_API_KEY / gateway token"
@@ -128,8 +145,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             />
           </section>
 
-          <section className="space-y-2">
-            <h3 className="tc text-safelight-500">seedance 2.5 · muapi</h3>
+          <section className="space-y-2.5">
+            <SectionHead title="seedance 2.5 · muapi" />
             <Field
               label="API key"
               placeholder="muapi.ai key (Pro/Business)"
@@ -139,8 +156,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             />
           </section>
 
-          <section className="space-y-2">
-            <h3 className="tc text-safelight-500">atlas cloud (multi-model video)</h3>
+          <section className="space-y-2.5">
+            <SectionHead title="atlas cloud (multi-model video)" />
             <Field
               label="API key"
               placeholder="atlascloud.ai key"
@@ -153,7 +170,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 type="button"
                 onClick={() => void testAtlas()}
                 disabled={!draft.atlasKey.trim() && !settings.atlasKey}
-                className="rounded-md border border-ink-600 px-2.5 py-1 text-xs text-bone-300 transition-colors hover:border-safelight-600 hover:text-safelight-300 disabled:opacity-40"
+                className="rounded-md border border-ink-600 bg-ink-850 px-3 py-1.5 text-xs font-medium text-bone-300 transition-colors hover:border-safelight-600/70 hover:text-safelight-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-safelight-500/70 disabled:opacity-40"
               >
                 Test connection
               </button>
@@ -172,13 +189,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               )}
             </div>
           </section>
-        </div>
 
-          <section className="space-y-2">
-            <h3 className="tc flex items-center gap-1.5 text-safelight-500">
-              <Clapperboard className="size-3.5" />
-              video generation model
-            </h3>
+          <section className="space-y-2.5">
+            <SectionHead
+              icon={<Clapperboard className="size-3.5" />}
+              title="video generation model"
+            />
             <p className="text-xs leading-relaxed text-bone-500">
               Which engine the director may use. The lock travels with every
               brief — the director must obey it unless you name a different
@@ -187,13 +203,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <select
               value={draft.videoModel}
               onChange={(e) => setDraft((d) => ({ ...d, videoModel: e.target.value }))}
-              className="w-full rounded-md border border-ink-600 bg-ink-850 px-2.5 py-1.5 font-mono text-xs text-bone-100 focus:border-safelight-600 focus:outline-none"
+              className={cn(fieldClass, "scheme-dark")}
             >
               <option value="auto">auto — director's choice</option>
               <option value="muapi">seedance-2.5 · native MuAPI tools</option>
               {catalog?.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.id}
+                  {m.displayName ?? m.id}
+                  {m.price ? ` (${m.price})` : ""}
                 </option>
               ))}
             </select>
@@ -210,20 +227,60 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             )}
           </section>
 
-        <div className="flex items-center gap-3 border-t border-ink-700 px-4 py-3">
+          <section className="space-y-2.5">
+            <SectionHead icon={<FlaskConical className="size-3.5" />} title="dry-run mode" />
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-ink-600 bg-ink-850 px-3 py-2 transition-colors hover:border-safelight-600/70">
+              <span className="min-w-0">
+                <span className="tc block">Dry-run mode (no billed generations)</span>
+                <span className="mt-1 block font-mono text-xs leading-relaxed text-bone-500">
+                  Generation requests are validated but mocked locally —
+                  nothing is ever billed.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={draft.dryRun}
+                onChange={(e) => setDraft((d) => ({ ...d, dryRun: e.target.checked }))}
+                className="size-4 shrink-0 accent-safelight-500"
+                aria-label="Dry-run mode (no billed generations)"
+              />
+            </label>
+          </section>
+        </div>
+
+        {/* Sticky footer */}
+        <div className="flex flex-none items-center gap-3 border-t border-ink-700/80 px-5 py-3.5">
           <button
             type="button"
             onClick={save}
-            className="rounded-md bg-safelight-500 px-4 py-1.5 text-xs font-medium text-ink-950 transition-colors hover:bg-safelight-400"
+            className="rounded-md bg-safelight-500 px-4 py-2 text-xs font-semibold text-ink-950 shadow-[0_0_14px_-4px_rgba(245,158,27,0.6)] transition-colors hover:bg-safelight-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-safelight-500/70"
           >
             Save settings
           </button>
           {saved && <span className="text-xs text-print-400">saved ✓</span>}
+          <span className="tc ml-auto">stored in this browser only</span>
         </div>
       </div>
     </div>
   );
 }
+
+/** Mono section label with a fading hairline — the dialog's section rhythm. */
+function SectionHead({ icon, title }: { icon?: ReactNode; title: string }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <h3 className="tc flex items-center gap-1.5 text-safelight-400">
+        {icon}
+        {title}
+      </h3>
+      <div className="h-px flex-1 bg-gradient-to-r from-ink-600/70 to-transparent" aria-hidden />
+    </div>
+  );
+}
+
+/** Shared field chrome — inputs and selects render at identical height/ring. */
+const fieldClass =
+  "w-full rounded-md border border-ink-600 bg-ink-850 px-3 py-2 font-mono text-xs text-bone-100 placeholder:text-bone-600 transition-colors focus:border-safelight-500/70 focus:outline-none focus:ring-2 focus:ring-safelight-500/20";
 
 function Field({
   label,
@@ -248,7 +305,7 @@ function Field({
         placeholder={placeholder}
         autoComplete="off"
         spellCheck={false}
-        className="mt-1 w-full rounded-md border border-ink-600 bg-ink-850 px-2.5 py-1.5 font-mono text-xs text-bone-100 placeholder:text-bone-600 focus:border-safelight-600 focus:outline-none"
+        className={cn("mt-1.5", fieldClass)}
       />
     </label>
   );

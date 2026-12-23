@@ -1,14 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="12" fill="#0a0908"/>
-  <!-- film frame -->
-  <rect x="8" y="14" width="48" height="36" rx="3" fill="none" stroke="#f59e1b" stroke-width="2.5"/>
-  <!-- sprocket holes -->
-  <circle cx="16" cy="21" r="2" fill="#f59e1b"/>
-  <circle cx="16" cy="32" r="2" fill="#f59e1b"/>
-  <circle cx="16" cy="43" r="2" fill="#f59e1b"/>
-  <circle cx="48" cy="21" r="2" fill="#f59e1b"/>
-  <circle cx="48" cy="32" r="2" fill="#f59e1b"/>
-  <circle cx="48" cy="43" r="2" fill="#f59e1b"/>
-  <!-- play mark -->
-  <path d="M28 24 L40 32 L28 40 Z" fill="#f2ead9"/>
+  <!-- KINO favicon: amber K monogram on a dark film tile (ink-900), rounded per the film-tile radius. -->
+  <rect width="64" height="64" rx="12" fill="#100e0b"/>
+  <!-- K: stem + springing arms, rounded terminals for legibility at 16px -->
+  <path d="M22 14.5 V49.5" fill="none" stroke="#f59e1b" stroke-width="7" stroke-linecap="round"/>
+  <path d="M42 15.5 L26.5 32 L42 48.5" fill="none" stroke="#f59e1b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
